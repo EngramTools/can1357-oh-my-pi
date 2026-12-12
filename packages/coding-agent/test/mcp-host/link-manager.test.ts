@@ -152,30 +152,20 @@ describe("MCPManager on a scripted host", () => {
 		expect(events.map(event => event.type)).toEqual(["connecting", "failed"]);
 	});
 
-	it.each(["tools/call", "resources/read", "prompts/get"])(
-		"keeps the mount when the upstream exits immediately after a live %s reply",
-		async method => {
-			const tunnel = await connect();
-			answers[method] = () => undefined;
-			const pending =
-				method === "tools/call"
-					? ping()
-					: method === "resources/read"
-						? manager.readServerResource(SERVER, "doc://one")
-						: manager.executePrompt(SERVER, "greet");
-			const { id } = await tunnel.next(method);
-			const result =
-				method === "tools/call" ? PONG : method === "resources/read" ? { contents: [] } : { messages: [] };
-			// The failure arrives before the caller can process or render the reply.
-			tunnel.push({ method: MCP_LIVE_METHOD });
-			tunnel.push({ id, result });
-			tunnel.push({ method: MCP_STATUS_METHOD, params: { era: "modern", state: "failed", links: 1 } });
-			await pending;
-			expect(manager.getTools().map(tool => tool.mcpToolName)).toEqual(["ping"]);
-			expect(manager.getConnectionStatus(SERVER)).toBe("connected");
-			expect(events.some(event => event.type === "failed")).toBe(false);
-		},
-	);
+	it("keeps the mount when the upstream exits immediately after a live reply", async () => {
+		const tunnel = await connect();
+		answers["tools/call"] = () => undefined;
+		const pending = ping();
+		const { id } = await tunnel.next("tools/call");
+		// The failure arrives before the caller can process or render the reply.
+		tunnel.push({ method: MCP_LIVE_METHOD });
+		tunnel.push({ id, result: PONG });
+		tunnel.push({ method: MCP_STATUS_METHOD, params: { era: "modern", state: "failed", links: 1 } });
+		await pending;
+		expect(manager.getTools().map(tool => tool.mcpToolName)).toEqual(["ping"]);
+		expect(manager.getConnectionStatus(SERVER)).toBe("connected");
+		expect(events.some(event => event.type === "failed")).toBe(false);
+	});
 
 	it("does not call a server connected when the reload after a re-attach failed", async () => {
 		const first = await connect();

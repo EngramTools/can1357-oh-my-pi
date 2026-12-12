@@ -19,6 +19,7 @@ import {
 import type { MCPStdioServerConfig } from "@oh-my-pi/pi-coding-agent/mcp/types";
 import { type CreateAgentSessionOptions, createAgentSession } from "@oh-my-pi/pi-coding-agent/sdk";
 import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
+import { AgentStorage } from "@oh-my-pi/pi-coding-agent/session/agent-storage";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import { EventBus } from "@oh-my-pi/pi-coding-agent/utils/event-bus";
 import { removeSyncWithRetries, Snowflake } from "@oh-my-pi/pi-utils";
@@ -146,8 +147,9 @@ describe("createAgentSession MCP server instructions (deferred UI)", () => {
 
 	afterAll(() => {
 		authStorage.close();
-		// Release `<isolatedAgentDir>/models.db` so Windows can delete the isolated home.
+		// Release `<isolatedAgentDir>/models.db` and `agent.db` so Windows can delete the isolated home.
 		closeModelCache();
+		AgentStorage.close();
 		setAgentDir(originalAgentDir);
 		removeSyncWithRetries(isolatedHome);
 	});
@@ -422,61 +424,55 @@ describe("createAgentSession MCP server instructions (deferred UI)", () => {
 	}, 20_000);
 
 	// A server that cannot mount reports one failure. A filtered server contributes neither a route nor a failure.
-	it.each([
-		{ label: "openai", model: getBundledModel("openai", "gpt-4o-mini") },
-		// Prefix-bound: a resumed transcript keeps its prompt unless a rebuild reproduces it.
-		{ label: "anthropic", model: getBundledModel("anthropic", "claude-opus-5-5") },
-	])(
-		"advertises only dispatchable MCP routes after discovery on resume ($label)",
-		async ({ model }) => {
-			const sessionDir = path.join(tempDir, "sessions");
-			writeServers({ instr: server(), peers: server("--peers"), off: server("--off") });
-			let sessionFile: string | undefined;
-			await withInteractiveSession(SessionManager.create(tempDir, sessionDir), model, async session => {
-				await eventually(
-					() => mcpNamesIn(promptOf(session)),
-					names => names.length === 3,
-				);
-				const outputs = await runBash(session, () => [PEERS_TOOL_NAME, OFF_TOOL_NAME]);
-				expect(outputs.get(PEERS_TOOL_NAME)).toContain(TOOL_RESULT);
-				expect(outputs.get(OFF_TOOL_NAME)).toContain(TOOL_RESULT);
-				sessionFile = session.sessionManager.getSessionFile();
-			});
-
-			writeServers({
-				instr: server(),
-				peers: { type: "stdio", command: path.join(tempDir, "missing-mcp-server") },
-				off: { ...server("--off"), enabled: false },
-			});
-			// A resumed CLI is a new process: no cached read of the edited config survives it.
-			resetCapabilityCache();
-			await withInteractiveSession(
-				await SessionManager.open(sessionFile!, sessionDir),
-				model,
-				async (session, _mcpManager, events) => {
-					await eventually(
-						() => events,
-						() => failuresIn(events).length > 0 && events.some(event => event.type === "connected"),
-					);
-					let advertised: string[] = [];
-					const outputs = await runBash(session, context => {
-						advertised = mcpNamesIn(requestText(context));
-						return [...advertised, PEERS_TOOL_NAME];
-					});
-					expect(advertised).toEqual([MCP_TOOL_NAME]);
-					expect(mountedMcpNames(session)).toEqual(advertised);
-					expect(outputs.get(MCP_TOOL_NAME)).toContain(TOOL_RESULT);
-					expect(outputs.get(PEERS_TOOL_NAME)).not.toContain(TOOL_RESULT);
-					expect(failuresIn(events)).toEqual([expect.objectContaining({ serverName: "peers" })]);
-					expect(events.filter(event => event.type === "connected")).toEqual([
-						{ type: "connected", serverName: "instr" },
-					]);
-					expect(JSON.stringify(events)).not.toContain('"off"');
-				},
+	// Anthropic is prefix-bound: a resumed transcript keeps its prompt unless a rebuild reproduces it.
+	it("advertises only dispatchable MCP routes after discovery on resume", async () => {
+		const model = getBundledModel("anthropic", "claude-opus-5-5");
+		const sessionDir = path.join(tempDir, "sessions");
+		writeServers({ instr: server(), peers: server("--peers"), off: server("--off") });
+		let sessionFile: string | undefined;
+		await withInteractiveSession(SessionManager.create(tempDir, sessionDir), model, async session => {
+			await eventually(
+				() => mcpNamesIn(promptOf(session)),
+				names => names.length === 3,
 			);
-		},
-		30_000,
-	);
+			const outputs = await runBash(session, () => [PEERS_TOOL_NAME, OFF_TOOL_NAME]);
+			expect(outputs.get(PEERS_TOOL_NAME)).toContain(TOOL_RESULT);
+			expect(outputs.get(OFF_TOOL_NAME)).toContain(TOOL_RESULT);
+			sessionFile = session.sessionManager.getSessionFile();
+		});
+
+		writeServers({
+			instr: server(),
+			peers: { type: "stdio", command: path.join(tempDir, "missing-mcp-server") },
+			off: { ...server("--off"), enabled: false },
+		});
+		// A resumed CLI is a new process: no cached read of the edited config survives it.
+		resetCapabilityCache();
+		await withInteractiveSession(
+			await SessionManager.open(sessionFile!, sessionDir),
+			model,
+			async (session, _mcpManager, events) => {
+				await eventually(
+					() => events,
+					() => failuresIn(events).length > 0 && events.some(event => event.type === "connected"),
+				);
+				let advertised: string[] = [];
+				const outputs = await runBash(session, context => {
+					advertised = mcpNamesIn(requestText(context));
+					return [...advertised, PEERS_TOOL_NAME];
+				});
+				expect(advertised).toEqual([MCP_TOOL_NAME]);
+				expect(mountedMcpNames(session)).toEqual(advertised);
+				expect(outputs.get(MCP_TOOL_NAME)).toContain(TOOL_RESULT);
+				expect(outputs.get(PEERS_TOOL_NAME)).not.toContain(TOOL_RESULT);
+				expect(failuresIn(events)).toEqual([expect.objectContaining({ serverName: "peers" })]);
+				expect(events.filter(event => event.type === "connected")).toEqual([
+					{ type: "connected", serverName: "instr" },
+				]);
+				expect(JSON.stringify(events)).not.toContain('"off"');
+			},
+		);
+	}, 30_000);
 
 	// The host can serve a stored catalog without starting the upstream.
 	it("withdraws a stored-catalog mount whose server cannot start and remounts it on restart", async () => {

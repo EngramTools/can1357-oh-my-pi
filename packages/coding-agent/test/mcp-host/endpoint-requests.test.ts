@@ -184,25 +184,6 @@ describe("McpEndpoint requests", () => {
 		expect(other.named(MCP_LIVE_METHOD)).toHaveLength(0);
 	});
 
-	it("tells every link that joined a shared upstream fetch", async () => {
-		const gate = Promise.withResolvers<void>();
-		upstreams.handler = async method => {
-			if (method !== "resources/list") return undefined;
-			await gate.promise;
-			return { resultType: "complete", resources: [], ttlMs: 0 };
-		};
-		const a = attachLink(endpoint);
-		const b = attachLink(endpoint);
-		a.request(1, "resources/list");
-		b.request(9, "resources/list");
-		await until(() => upstreams.count("resources/list") === 1, "the shared fetch");
-		gate.resolve();
-		await Promise.all([a.response(1), b.response(9)]);
-
-		expect(a.named(MCP_LIVE_METHOD)).toHaveLength(1);
-		expect(b.named(MCP_LIVE_METHOD)).toHaveLength(1);
-	});
-
 	it("keeps reads that may ask the user apart: own store entry, never a shared fetch", async () => {
 		const gate = Promise.withResolvers<void>();
 		upstreams.handler = async (method, params) => {

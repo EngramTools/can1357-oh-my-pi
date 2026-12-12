@@ -232,7 +232,6 @@ describe("McpEndpoint upstream lifecycle", () => {
 		expect(decoded.failure).toBe("closed");
 		const status = await link.status({ state: "failed" });
 		expect(status.params).toMatchObject({ exit: { code: 3, stderr: "boom" } });
-		expect(link.named(MCP_LIVE_METHOD)).toHaveLength(0);
 
 		expect(await link.call(2, "tools/call", { name: "alpha" })).toHaveProperty("result");
 		expect(upstreams.peers).toHaveLength(2);

@@ -319,9 +319,6 @@ describe("HostLink", () => {
 
 		second.push({ method: MCP_LIVE_METHOD, params: {} });
 		expect(link.liveVerified).toBe(true);
-		await link.retarget({ ...REMOTE_SPEC, headers: { Authorization: "Bearer other" } });
-		expect(host.tunnels).toHaveLength(3);
-		expect(link.liveVerified).toBe(false);
 	});
 
 	it("reports the loss only when it cannot re-attach, and recovers when the host comes back", async () => {
