@@ -5,24 +5,15 @@
 ### Changed
 
 - `spawnBreakaway` now also works on Linux and macOS: it double-forks so the child is reparented away from the calling process ([#22618](https://github.com/can1357/oh-my-pi/issues/22618))
+
 ### Fixed
 
-- Fixed Linux `press()` reporting success on a disabled button or check box while nothing ran (GTK 3, Chrome) and running a Qt button in a hidden part of its window, and `setValue` writing into a disabled GTK or Qt field or slider; these now throw `AxFailed` with nothing sent ([#22650](https://github.com/can1357/oh-my-pi/pull/22650) by [@will-bogusz](https://github.com/will-bogusz))
-### Fixed
-
-- Fixed X11 takeovers always reporting that focus was not confirmed afterwards: the result now says whether focus returned to your window, read from the window manager's active window once the hand-back finished ([#22651](https://github.com/can1357/oh-my-pi/pull/22651) by [@will-bogusz](https://github.com/will-bogusz))
-### Fixed
-
-- On macOS, `press()` or a background `el.click()` on a web page's control outside Chromium-based apps (such as a WKWebView page) now refuses with nothing sent while its window shows a sheet, as native controls do, instead of acting behind the sheet ([#22654](https://github.com/can1357/oh-my-pi/pull/22654) by [@will-bogusz](https://github.com/will-bogusz))
-### Fixed
-
-- On macOS, a `computer` background drag whose outcome nothing reads back, such as a middle-button drag or a slider drag that need not move it, now says so in its result instead of returning as a plain success ([#22655](https://github.com/can1357/oh-my-pi/pull/22655) by [@will-bogusz](https://github.com/will-bogusz))
-### Fixed
-
-- Fixed macOS `setValue` and `type` into a field that names itself by its content, such as a spreadsheet's Name Box, throwing `AxUnconfirmed` ("may have gone to that control") after a correct write: such a field is confirmed when it keeps its role and its label and value both read the expected final text ([#22658](https://github.com/can1357/oh-my-pi/pull/22658) by [@will-bogusz](https://github.com/will-bogusz))
-### Fixed
-
-- Fixed Windows `setValue` writing a WinForms or classic Win32 text field or combo box whose top-level window is disabled (a form behind its modal dialog, for instance): the app's handler ran and the call returned success. It now throws `InputFailed` with nothing written ([#22660](https://github.com/can1357/oh-my-pi/pull/22660) by [@will-bogusz](https://github.com/will-bogusz))
+- Fixed Linux `press()` and `setValue` acting on a disabled control (or reporting success while nothing ran), and `press()` running a Qt control in a hidden part of its window; these now throw `AxFailed` with nothing sent ([#22650](https://github.com/can1357/oh-my-pi/pull/22650) by [@will-bogusz](https://github.com/will-bogusz))
+- Fixed X11 takeovers always reporting focus as unconfirmed; the result now says whether focus returned to your window ([#22651](https://github.com/can1357/oh-my-pi/pull/22651) by [@will-bogusz](https://github.com/will-bogusz))
+- Fixed macOS `press()` and background `el.click()` acting on a web page's control behind its window's sheet outside Chromium-based apps; they now refuse with nothing sent ([#22654](https://github.com/can1357/oh-my-pi/pull/22654) by [@will-bogusz](https://github.com/will-bogusz))
+- Fixed macOS background drags whose outcome nothing reads back (such as a middle-button drag) returning a plain success; the result now says so ([#22655](https://github.com/can1357/oh-my-pi/pull/22655) by [@will-bogusz](https://github.com/will-bogusz))
+- Fixed macOS `setValue` and `type` into a field named by its own content (such as a spreadsheet's Name Box) throwing `AxUnconfirmed` after a correct write ([#22658](https://github.com/can1357/oh-my-pi/pull/22658) by [@will-bogusz](https://github.com/will-bogusz))
+- Fixed Windows `setValue` writing a native text field or combo box whose top-level window is disabled (behind a modal dialog) and returning success; it now throws `InputFailed` with nothing written ([#22660](https://github.com/can1357/oh-my-pi/pull/22660) by [@will-bogusz](https://github.com/will-bogusz))
 
 ## [19.5.1] - 2026-12-11
 
