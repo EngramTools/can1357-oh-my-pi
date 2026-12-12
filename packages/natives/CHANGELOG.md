@@ -17,6 +17,9 @@
 ### Fixed
 
 - On macOS, a `computer` background drag whose outcome nothing reads back, such as a middle-button drag or a slider drag that need not move it, now says so in its result instead of returning as a plain success ([#22655](https://github.com/can1357/oh-my-pi/pull/22655) by [@will-bogusz](https://github.com/will-bogusz))
+### Fixed
+
+- Fixed macOS `setValue` and `type` into a field that names itself by its content, such as a spreadsheet's Name Box, throwing `AxUnconfirmed` ("may have gone to that control") after a correct write: such a field is confirmed when it keeps its role and its label and value both read the expected final text ([#22658](https://github.com/can1357/oh-my-pi/pull/22658) by [@will-bogusz](https://github.com/will-bogusz))
 
 ## [19.5.1] - 2026-12-11
 
