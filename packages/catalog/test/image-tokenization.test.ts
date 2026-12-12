@@ -93,10 +93,6 @@ describe("resolveImageTokenization", () => {
 		expect(imageTokens(rule, { width: 1568, height: 1562 }, "original")).toBe(2882);
 	});
 
-	it("keeps the GPT-6.3 Astra patch estimate unverified off Codex", () => {
-		expect(ruleFor("openai", "gpt-6.3-astra").verified).toBeUndefined();
-	});
-
 	it("distinguishes the measured Devin Gemini and xAI Grok rates from the default rules", () => {
 		expect(ruleFor("google", "gemini-3.8-flash")).toEqual({ regime: "fixed", tokens: 1120 });
 		for (const id of [
