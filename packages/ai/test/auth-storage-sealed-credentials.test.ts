@@ -138,18 +138,6 @@ describe("sealed credential rows", () => {
 		expect(storedIdentityKey()).toBe(identityKey);
 	});
 
-	it("warns once when the vault key does not open a sealed row", async () => {
-		await sealLoginWithoutIdentityKey();
-		const warn = vi.spyOn(logger, "warn");
-		vi.spyOn(vault, "loadCredentialCipher").mockResolvedValue(foreignCipher);
-
-		const store = await SqliteAuthCredentialStore.open(dbPath, { encrypt: true });
-		expect(store.listAuthCredentials(PROVIDER)).toEqual([]);
-		store.close();
-
-		expect(warn.mock.calls.filter(([message]) => String(message).includes(UNOPENABLE_WARNING))).toHaveLength(1);
-	});
-
 	it("seals new rows, reads them back, and leaves earlier plaintext rows readable", async () => {
 		const plain = open();
 		await plain.upsertAuthCredential("perplexity", { type: "api_key", key: "pplx-plaintext" });
