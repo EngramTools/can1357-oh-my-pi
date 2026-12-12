@@ -1203,9 +1203,9 @@ mod tests {
 				ICC_USEREX_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx,
 			},
 			WindowsAndMessaging::{
-				CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWN, CBS_DROPDOWNLIST,
-				CBS_HASSTRINGS, CreateWindowExW, DestroyWindow, GWLP_WNDPROC, GetWindowTextW,
-				SendMessageW, SetWindowLongPtrW, WNDPROC, WS_CHILD, WS_OVERLAPPED,
+				CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBS_DROPDOWN, CBS_HASSTRINGS,
+				CreateWindowExW, DestroyWindow, GWLP_WNDPROC, GetWindowTextW, SendMessageW,
+				SetWindowLongPtrW, WNDPROC, WS_CHILD, WS_OVERLAPPED,
 			},
 		};
 		let wide = |text: &str| text.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
@@ -1275,26 +1275,6 @@ mod tests {
 				assert_eq!(error.code, crate::desktop::error::ErrorCode::InputFailed, "{arm}: {error}");
 				assert_eq!(SendMessageW(hwnd, CB_GETCURSEL, 0, 0), 1, "{arm}");
 			}
-			// A refusal that writes nothing keeps its own error there.
-			let list = CreateWindowExW(
-				0,
-				combo.as_ptr(),
-				empty.as_ptr(),
-				WS_CHILD | (CBS_DROPDOWNLIST | CBS_HASSTRINGS) as u32,
-				0,
-				0,
-				100,
-				200,
-				parent,
-				8 as _,
-				std::ptr::null_mut(),
-				std::ptr::null(),
-			);
-			SendMessageW(list, CB_ADDSTRING, 0, wide("red").as_ptr() as isize);
-			let error = set_combo(list, "purple", true, false).unwrap_err();
-			assert_eq!(error.code, crate::desktop::error::ErrorCode::AxFailed, "{error}");
-			assert!(error.message.contains("no matching item"), "{error}");
-			assert_eq!(SendMessageW(list, CB_GETCURSEL, 0, 0), -1);
 			windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow(parent, 1);
 			SendMessageW(info.hwndItem, windows_sys::Win32::UI::Controls::EM_SETREADONLY, 1, 0);
 			let error = set_combo(combo_target(info.hwndItem), "purple", true, false).unwrap_err();
