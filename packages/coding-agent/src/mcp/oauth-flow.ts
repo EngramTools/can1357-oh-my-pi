@@ -103,10 +103,10 @@ export interface MCPStoredOAuthCredential extends OAuthCredential {
 	 */
 	scope?: string;
 	/**
-	 * Set when the token response that minted the login named no `expires_in`:
-	 * `expires` is then a one-hour guess, not the token's real lifetime, so a
-	 * login that cannot refresh is still sent after it. Unset on credentials
-	 * minted before it was kept, which are treated as authoritative.
+	 * Whether the token response that minted the login named no `expires_in`:
+	 * `expires` is then a one-hour guess, so a login that cannot refresh is
+	 * still sent after it. Only `false` makes an expired, unrefreshable login
+	 * need a new one; credentials minted before it was kept are unset.
 	 */
 	expiresInferred?: boolean;
 }
@@ -595,7 +595,7 @@ export class MCPOAuthFlow extends OAuthCallbackFlow {
 		}
 
 		// Calculate expiry timestamp
-		this.#expiresInferred = data.expires_in === undefined;
+		this.#expiresInferred = data.expires_in == null;
 		const expiresIn = data.expires_in ?? 3600; // Default to 1 hour
 		const expires = Date.now() + expiresIn * 1000;
 		this.#grantedScope = typeof data.scope === "string" ? data.scope.trim() || undefined : undefined;

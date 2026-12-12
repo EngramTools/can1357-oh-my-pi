@@ -139,6 +139,7 @@ describe("MCPManager needs-login", () => {
 				access: "access-0",
 				refresh: "",
 				expires,
+				expiresInferred: false,
 				tokenUrl: "https://example.com/oauth/token",
 			};
 			await auth.credentials.set(oauthFlow.mcpOAuthCredentialId(url), login);
@@ -158,7 +159,12 @@ describe("MCPManager needs-login", () => {
 
 	it("names the missing token endpoint when the expired login has a refresh token but nowhere to send it", async () => {
 		await withMemoryAuth(async (auth, manager) => {
-			await auth.credentials.set(ID, { ...STALE, expires: Date.now() - 60_000 });
+			const login: oauthFlow.MCPStoredOAuthCredential = {
+				...STALE,
+				expires: Date.now() - 60_000,
+				expiresInferred: false,
+			};
+			await auth.credentials.set(ID, login);
 
 			const error = await loginRequired(
 				manager.prepareConfig({ type: "http", url: URL_, auth: { type: "oauth", credentialId: ID } }),
@@ -170,14 +176,17 @@ describe("MCPManager needs-login", () => {
 		});
 	});
 
-	it("keeps sending a token whose lifetime the token endpoint never named", async () => {
+	it.each([
+		["the token endpoint never named", true],
+		["a login minted before it was recorded left unknown", undefined],
+	])("keeps sending a token whose lifetime %s", async (_label, expiresInferred) => {
 		await withMemoryAuth(async (auth, manager) => {
 			const login: oauthFlow.MCPStoredOAuthCredential = {
 				type: "oauth",
 				access: "access-0",
 				refresh: "",
 				expires: Date.now() - 60_000,
-				expiresInferred: true,
+				expiresInferred,
 			};
 			await auth.credentials.set(ID, login);
 

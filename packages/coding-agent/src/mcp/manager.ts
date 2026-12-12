@@ -2878,9 +2878,9 @@ export class MCPManager implements MCPManagerApi {
 			credential = refreshResult.credential;
 		}
 		if (credential) {
-			// An inferred lifetime is a guess (the token endpoint named none): keep sending the token past it.
+			// Only a lifetime the token endpoint named is authoritative; a guessed or unrecorded one keeps the token sent.
 			const blocker =
-				credential.expires <= Date.now() && !credential.expiresInferred
+				credential.expires <= Date.now() && credential.expiresInferred === false
 					? mcpOAuthRefreshBlocker(credential, auth)
 					: undefined;
 			if (blocker) {
