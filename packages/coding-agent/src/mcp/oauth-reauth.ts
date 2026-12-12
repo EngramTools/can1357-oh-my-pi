@@ -633,7 +633,7 @@ export async function runMcpOAuthFlow(opts: McpOAuthFlowRunOptions): Promise<OAu
 			resource: flow.resource,
 			authorizationUrl: flow.authorizationUrl,
 			scope: flow.grantedScope,
-			...(flow.expiresInferred ? { expiresInferred: true } : {}),
+			expiresInferred: flow.expiresInferred || undefined,
 		};
 
 		await opts.authStorage.credentials.set(credentialId, oauthCredential);

@@ -89,18 +89,10 @@ export class MCPTransportError extends Error {
 	}
 }
 
-/**
- * Why a stored MCP OAuth login can no longer authorize requests:
- * - `expired_without_refresh`: the access token expired and the login cannot be refreshed, for want of a refresh
- *   token (`missing: "refresh_token"`) or of a token endpoint to send it to (`missing: "token_endpoint"`).
- * - `refresh_rejected`: the authorization server definitively refused the refresh grant and the login was cleared,
- *   by this process or by another one sharing the credential store.
- */
+/** Why a stored MCP OAuth login can no longer authorize requests. */
 export type MCPOAuthLoginRequiredCause =
 	| { reason: "expired_without_refresh"; expires: number; missing: "refresh_token" | "token_endpoint" }
 	| { reason: "refresh_rejected" };
-
-export type MCPOAuthLoginRequiredReason = MCPOAuthLoginRequiredCause["reason"];
 
 function describeMcpOAuthLoginRequired(cause: MCPOAuthLoginRequiredCause): string {
 	if (cause.reason === "refresh_rejected") {
@@ -114,13 +106,11 @@ function describeMcpOAuthLoginRequired(cause: MCPOAuthLoginRequiredCause): strin
 }
 
 /**
- * A stored MCP OAuth login exists for the server but cannot authorize a request, so the server needs a new
- * login. Raised instead of connecting with no `Authorization` header or a dead one; it carries
- * `Flag.AuthFailed`, and `analyzeAuthError` reports it as requiring OAuth. The message names no credential id:
- * a URL-keyed id embeds the server URL, query string included, and the message reaches logs and status events.
+ * A stored MCP OAuth login exists for the server but cannot authorize a request, so the server needs a new login.
+ * The message names no credential id: a URL-keyed id embeds the server URL, query string included.
  */
 export class MCPOAuthLoginRequiredError extends Error {
-	readonly reason: MCPOAuthLoginRequiredReason;
+	readonly reason: MCPOAuthLoginRequiredCause["reason"];
 
 	constructor(cause: MCPOAuthLoginRequiredCause) {
 		super(describeMcpOAuthLoginRequired(cause));

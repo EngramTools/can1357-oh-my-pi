@@ -113,10 +113,8 @@ export function lookupMcpOAuthCredential(
 const MCP_OAUTH_REFRESH_REJECTED_CAUSE = "oauth refresh failed: ";
 
 /**
- * Whether `config`'s server held an OAuth login that its authorization server refused on refresh, with nothing since:
- * the newest torn-down row among the ids {@link lookupMcpOAuthCredential} consults was torn down by a refused
- * refresh. Durable, so it holds on a retry and in every process sharing the store. Row ids grow with each login, so
- * a newer login's removal (`/mcp logout`) supersedes it, and a newer login is an active row that lookup returns first.
+ * Whether the newest torn-down login among the ids {@link lookupMcpOAuthCredential} consults was torn down by a
+ * refused refresh. Row ids grow with each login, so a later login or `/mcp logout` supersedes it.
  */
 export async function isMcpOAuthLoginRefreshRejected(
 	authStorage: AuthStorage,

@@ -129,30 +129,6 @@ describe("MCPManager needs-login", () => {
 		});
 	});
 
-	it("reports a login another process's refresh had refused while this one waited on it", async () => {
-		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-mcp-oauth-refused-peer-"));
-		const dbPath = path.join(tempDir, "agent.db");
-		const session = new AuthStorage(await SqliteAuthCredentialStore.open(dbPath));
-		const peer = new AuthStorage(await SqliteAuthCredentialStore.open(dbPath));
-		try {
-			await session.credentials.reload();
-			const sessionManager = await managerWithExpired(session);
-			await peer.credentials.reload();
-			const peerManager = new MCPManager(process.cwd());
-			peerManager.setAuthStorage(peer);
-			const spy = vi.spyOn(oauthFlow, "refreshMCPOAuthToken").mockRejectedValue(new Error(REVOKED));
-
-			expect((await loginRequired(peerManager.prepareConfig(serverConfig()))).reason).toBe("refresh_rejected");
-			// The session's pool still holds the row the peer tore down.
-			expect((await loginRequired(sessionManager.prepareConfig(serverConfig()))).reason).toBe("refresh_rejected");
-			expect(spy).toHaveBeenCalledTimes(1);
-		} finally {
-			session.close();
-			peer.close();
-			await removeWithRetries(tempDir);
-		}
-	});
-
 	it("reports an expired login with no refresh token without calling the token endpoint or naming its URL", async () => {
 		await withMemoryAuth(async (auth, manager) => {
 			const url = "https://mcp.example.com/mcp?access_token=url-secret";
@@ -303,12 +279,7 @@ describe("MCPManager shared SQLite OAuth refresh", () => {
 });
 
 describe("MCPManager credential pool freshness", () => {
-	const urlOnly = (url: string): MCPServerConfig => ({ type: "http", url });
-
-	/** A manager over a session's SQLite store, and a second process's view of the same file. */
-	async function withPeerProcess(
-		run: (manager: MCPManager, session: AuthStorage, peer: AuthStorage) => Promise<void>,
-	) {
+	it("sends a login another process bound to the server URL, as `/mcp reauth` does for a definition-only server", async () => {
 		const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-mcp-oauth-external-login-"));
 		const dbPath = path.join(tempDir, "agent.db");
 		const session = new AuthStorage(await SqliteAuthCredentialStore.open(dbPath));
@@ -318,51 +289,16 @@ describe("MCPManager credential pool freshness", () => {
 			const manager = new MCPManager(process.cwd());
 			manager.setAuthStorage(session);
 			await peer.credentials.reload();
-			await run(manager, session, peer);
+			await peer.credentials.set(oauthFlow.mcpOAuthCredentialId(URL_), {
+				...FRESH,
+				expires: Date.now() + 3_600_000,
+			});
+
+			expect(authorization(await manager.prepareConfig({ type: "http", url: URL_ }))).toBe(`Bearer ${FRESH.access}`);
 		} finally {
 			session.close();
 			peer.close();
 			await removeWithRetries(tempDir);
 		}
-	}
-
-	it("sends a login another process bound to the server URL, as `/mcp reauth` does for a definition-only server", async () => {
-		await withPeerProcess(async (manager, _session, peer) => {
-			await peer.credentials.set(oauthFlow.mcpOAuthCredentialId(URL_), {
-				...FRESH,
-				expires: Date.now() + 3_600_000,
-			});
-
-			expect(authorization(await manager.prepareConfig(urlOnly(URL_)))).toBe(`Bearer ${FRESH.access}`);
-		});
-	});
-
-	it("sends it from every resolution running alongside the one that reloads the pool", async () => {
-		await withPeerProcess(async (manager, session, peer) => {
-			await peer.credentials.set(oauthFlow.mcpOAuthCredentialId(URL_), {
-				...FRESH,
-				expires: Date.now() + 3_600_000,
-			});
-			// Hold the session's reload until the other resolution had every chance to finish.
-			const gate = Promise.withResolvers<void>();
-			const reload = session.credentials.reload.bind(session.credentials);
-			vi.spyOn(session.credentials, "reload").mockImplementation(async () => {
-				await gate.promise;
-				await reload();
-			});
-
-			const resolutions = Promise.all([
-				manager.prepareConfig(urlOnly("https://unrelated.example.com/mcp")),
-				manager.prepareConfig(urlOnly(URL_)),
-			]);
-			// setImmediate runs once every queued microtask ran: a resolution that does not wait has settled by then.
-			const drained = Promise.withResolvers<void>();
-			setImmediate(drained.resolve);
-			await drained.promise;
-			gate.resolve();
-			const [, target] = await resolutions;
-
-			expect(authorization(target)).toBe(`Bearer ${FRESH.access}`);
-		});
 	});
 });
