@@ -125,17 +125,11 @@ describe("fitOutputTokensToContextWindow", () => {
 	test("counts the whole prompt when the last report bills tokens but measured no context", () => {
 		// An Antigravity CLI step parked before agy reported context occupancy still carries a
 		// cancelled prompt's billed totals; its explicit zero occupancy must not anchor the 950k prefix.
+		const billed = reported(4_349, 2);
 		const parked: AssistantMessage = {
-			...reported(0, 2),
+			...billed,
 			stopReason: "toolUse",
-			usage: {
-				...reported(0, 2).usage,
-				input: 4_349,
-				output: 262,
-				cacheRead: 14_811,
-				totalTokens: 4_349 + 262 + 14_811,
-				contextTokens: 0,
-			},
+			usage: { ...billed.usage, contextTokens: 0 },
 		};
 		const result: Message = {
 			role: "toolResult",
