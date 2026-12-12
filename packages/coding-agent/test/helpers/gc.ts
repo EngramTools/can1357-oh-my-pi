@@ -8,31 +8,42 @@ function endTask(): Promise<void> {
 }
 
 /**
- * Collects across a few event-loop turns and returns how many of `refs`' targets are still reachable.
- * Bun's conservative stack scan can pin the most recently dropped object in a stale native stack slot
- * (deterministically so on Windows), so callers settle several targets and tolerate one survivor.
- * A caller must keep whatever should hold the targets (an owner signal, a transcript) live until this
- * returns, by reading it afterwards: a dead local lets the runtime collect what it alone reached.
+ * How long collection polling runs. JSC's JIT worklist can keep a dropped object reachable for
+ * seconds after earlier files warm the session code (observed ~4 s locally, >8 s on loaded CI
+ * runners). Polling past that window keeps transient retention from failing a test. A healthy
+ * release returns on the first poll that sees it collected. The deadline only bounds how long a
+ * real leak takes to fail.
+ */
+export const COLLECT_DEADLINE_MS = 15_000;
+
+/**
+ * Returns how many of `refs`' targets are still reachable after collecting across event-loop turns.
+ * Bun's conservative stack scan can pin the most recently dropped object in a stale native stack
+ * slot (deterministically so on Windows). Callers settle several targets and tolerate one survivor
+ * for that reason. Keep whatever should hold the targets (an owner signal, a transcript) live until
+ * this returns, by reading it afterwards. A dead local lets the runtime collect what it alone
+ * reached. Polling ends when the survivor count stops changing for 2 seconds or the collection
+ * deadline passes. JIT worklist retention releases over seconds.
  */
 export async function liveAfterGc(refs: WeakRef<object>[]): Promise<number> {
 	let live = refs.length;
-	for (let turn = 0; turn < 20; turn++) {
+	let last = -1;
+	let stableSince = Date.now();
+	const deadline = Date.now() + COLLECT_DEADLINE_MS;
+	for (;;) {
 		Bun.gc(true);
 		live = refs.filter(ref => ref.deref() !== undefined).length;
 		if (live === 0) break;
+		if (live !== last) {
+			last = live;
+			stableSince = Date.now();
+		}
+		if (Date.now() - stableSince >= 2_000 || Date.now() > deadline) break;
 		await endTask();
+		await Bun.sleep(100);
 	}
 	return live;
 }
-
-/**
- * A deadline for {@link collected} that outlasts transient retention. After earlier files warm the
- * session code, JSC's optimizing-JIT worklist can keep an object referenced by an in-flight compile
- * reachable for a few seconds (observed ~4 s locally, >8 s on loaded CI runners); collection is
- * polled past that window. A healthy release returns on the first poll that sees it collected, so
- * the deadline only bounds how long a real leak takes to fail.
- */
-export const COLLECT_DEADLINE_MS = 15_000;
 
 /** Whether `ref`'s target is collected within `deadlineMs`, polling with full collections. */
 export async function collected(ref: WeakRef<object>, deadlineMs: number): Promise<boolean> {
