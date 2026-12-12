@@ -2025,6 +2025,7 @@ export class MCPManager implements MCPManagerApi {
 		this.#serverScopes.get(name)?.controller.abort();
 		this.#serverScopes.delete(name);
 		this.#runtimes.delete(name);
+		this.#unusableLogins.delete(name);
 		this.#callProvokedToolRefreshes.delete(name);
 		this.#scopedTools.delete(name);
 
@@ -2245,7 +2246,7 @@ export class MCPManager implements MCPManagerApi {
 		const resolvedConfig = await this.#resolveConnectConfig(name, config, signal);
 		// The config may have gained or lost refreshable credentials since the link was wired (`/mcp reauth`, or a
 		// login another process stored, which only the poll in the resolution above makes visible).
-		link.onAuthError = this.#authRefreshHook(config);
+		link.onAuthError = this.#authRefreshHook(name, config);
 		const spec = buildServerSpec(resolvedConfig, this.cwd);
 		const elsewhere =
 			!link.connected ||
@@ -2345,7 +2346,7 @@ export class MCPManager implements MCPManagerApi {
 			},
 			onReattach: change => this.#linkReattached(name, change),
 			// From the first attach on: the era probe is where a stale token is refused first.
-			onAuthError: this.#authRefreshHook(config),
+			onAuthError: this.#authRefreshHook(name, config),
 		});
 	}
 
@@ -2758,12 +2759,20 @@ export class MCPManager implements MCPManagerApi {
 	 * again, and the link retries on the server those headers name. Undefined
 	 * for servers with neither, which keep the plain auth error.
 	 */
-	#authRefreshHook(config: MCPServerConfig): (() => Promise<Record<string, string> | null>) | undefined {
+	#authRefreshHook(name: string, config: MCPServerConfig): (() => Promise<Record<string, string> | null>) | undefined {
 		if (config.type !== "http" && config.type !== "sse") return undefined;
-		if (commandValues(config).length === 0 && !lookupMcpOAuthCredential(this.#authStorage, config)) return undefined;
+		// A skipped login keeps the hook even once its row is cleared, so a refusal reports the login as needing renewal.
+		if (
+			commandValues(config).length === 0 &&
+			!lookupMcpOAuthCredential(this.#authStorage, config) &&
+			!this.#unusableLogins.has(name)
+		) {
+			return undefined;
+		}
 		return async () => {
 			invalidateCommandValues(config);
 			const refreshed = await this.#resolveAuthConfig(config, { forceRefresh: true });
+			this.#unusableLogins.delete(name);
 			return refreshed.type === "http" || refreshed.type === "sse" ? (refreshed.headers ?? null) : null;
 		};
 	}

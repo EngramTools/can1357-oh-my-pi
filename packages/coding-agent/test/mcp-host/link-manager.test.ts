@@ -400,18 +400,27 @@ describe("MCPManager on a scripted host", () => {
 	});
 
 	describe("a stored login that can no longer authorize", () => {
-		async function withUnusableLogin(run: () => Promise<void>): Promise<void> {
+		type Unusable = "expired without refresh" | "refresh refused";
+
+		async function withUnusableLogin(run: () => Promise<void>, kind: Unusable = "expired without refresh") {
 			const auth = new AuthStorage(new SqliteAuthCredentialStore(new Database(":memory:")));
 			try {
 				await auth.credentials.reload();
-				// Expired, with an authoritative lifetime and no refresh token to renew it.
+				// Expired with an authoritative lifetime: either nothing renews it, or the refresh is refused,
+				// which clears the stored row.
 				const login: oauthFlow.MCPStoredOAuthCredential = {
 					type: "oauth",
 					access: "dead",
-					refresh: "",
+					refresh: kind === "refresh refused" ? "refresh-0" : "",
 					expires: Date.now() - 60_000,
 					expiresInferred: false,
+					tokenUrl: "https://auth.example.test/token",
 				};
+				if (kind === "refresh refused") {
+					vi.spyOn(oauthFlow, "refreshMCPOAuthToken").mockRejectedValue(
+						new Error('MCP OAuth refresh failed: 400 {"error":"invalid_grant"}'),
+					);
+				}
 				await auth.credentials.set(oauthFlow.mcpOAuthCredentialId(URL), login);
 				manager.setAuthStorage(auth);
 				await run();
@@ -430,16 +439,22 @@ describe("MCPManager on a scripted host", () => {
 			});
 		});
 
-		it("reports the login as needing renewal when the server refuses the credential-less connect", async () => {
-			await withUnusableLogin(async () => {
-				host.resolveFailures.push(unauthorized());
-				const failed = nextStatus("failed");
+		it.each<Unusable>(["expired without refresh", "refresh refused"])(
+			"reports a login %s as needing renewal when the server refuses the credential-less connect",
+			async kind => {
+				await withUnusableLogin(async () => {
+					host.resolveFailures.push(unauthorized());
+					const failed = nextStatus("failed");
 
-				await manager.connectServers({ [SERVER]: { type: "http", url: URL } }, {});
+					await manager.connectServers({ [SERVER]: { type: "http", url: URL } }, {});
 
-				expect(await failed).toMatchObject({ serverName: SERVER, error: expect.stringContaining("log in again") });
-			});
-		});
+					expect(await failed).toMatchObject({
+						serverName: SERVER,
+						error: expect.stringContaining("log in again"),
+					});
+				}, kind);
+			},
+		);
 	});
 
 	it("refreshes once when the reload after a refresh is refused as well", async () => {
