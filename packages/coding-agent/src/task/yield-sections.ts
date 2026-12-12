@@ -29,16 +29,15 @@ export function isYieldType(value: unknown): value is string | string[] {
  */
 export function yieldItem(details: unknown): YieldItem | undefined {
 	if (!isRecord(details)) return undefined;
-	const record = details;
-	const status = record.status;
+	const status = details.status;
 	if (status !== "success" && status !== "aborted") return undefined;
 	return {
-		data: record.data,
+		data: details.data,
 		status,
-		error: typeof record.error === "string" ? record.error : undefined,
-		type: isYieldType(record.type) ? record.type : undefined,
-		complete: record.complete === true ? true : undefined,
-		schemaOverridden: record.schemaOverridden === true ? true : undefined,
+		error: typeof details.error === "string" ? details.error : undefined,
+		type: isYieldType(details.type) ? details.type : undefined,
+		complete: details.complete === true ? true : undefined,
+		schemaOverridden: details.schemaOverridden === true ? true : undefined,
 	};
 }
 

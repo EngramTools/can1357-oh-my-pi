@@ -2499,16 +2499,12 @@ function createSubagentRunMonitor(args: RunMonitorArgs): SubagentRunMonitor {
 					// A forced final yield ends the run too: leaving the turn running would let the
 					// pinned model answer with another incremental section instead of finishing.
 					const forcedFinalYield = activeSession !== null && activeSession.forcedFinalYield;
-					const item = yieldItem(event.result?.details);
-					endsRun =
-						event.toolName === "yield" &&
-						!event.isError &&
-						// The item `yieldCalled` comes from. Details with no item (an extension rewrote them) end the
-						// run without recording a yield, and leave `yieldCalled` as it was.
-						endsRunOnYield(item, forcedFinalYield);
+					const acceptedYield = event.toolName === "yield" && !event.isError;
+					// Details with no item (an extension rewrote them) end the run without recording a yield.
+					const item = acceptedYield ? yieldItem(event.result?.details) : undefined;
+					endsRun = acceptedYield && endsRunOnYield(item, forcedFinalYield);
 					if (
 						endsRun &&
-						event.toolName === "yield" &&
 						!(yieldCalled && forcedFinalYield) &&
 						// An aborting run injects nothing more: keep the yield it already delivered.
 						!abortSignal.aborted &&
