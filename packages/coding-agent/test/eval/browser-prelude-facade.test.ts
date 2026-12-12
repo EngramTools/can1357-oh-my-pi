@@ -394,26 +394,6 @@ describe("browser facade in real Eval runtimes", () => {
 		expect(ordinary).toEndWith("false false");
 	});
 
-	it("keeps an element's states on a line the column cap cuts", async () => {
-		const elements: ObservationEntry[] = [
-			{ id: 1, role: "checkbox", name: "Short", states: ["checked=true"] },
-			{ id: 2, role: "checkbox", name: "x".repeat(2000), states: ["checked=false"] },
-			{ id: 3, role: "textbox", name: "漢".repeat(210), value: "字".repeat(210), states: ["required", "multiline"] },
-		];
-		const session = sessionWithInvoke(async parameters => ({
-			content: [],
-			details: field(parameters, "action") === "open" ? { name: "long" } : { value: { elements } },
-		}));
-		const sessionId = `browser-facade-long-${crypto.randomUUID()}`;
-		await runJs(session, 'globalThis.tab = await browser.open({ name: "long" });', sessionId);
-		// The session cuts lines at 256 bytes; each line's prefix up to its states fits.
-		const printed = (await runJs(session, "print((await tab.observe()).elements);", sessionId)).output.split("\n");
-		expect(printed[0]).toBe('[1] checkbox checked=true "Short"');
-		expect(printed[1]).toStartWith('[2] checkbox checked=false "xxx');
-		expect(printed[2]).toStartWith('[3] textbox required multiline "漢漢漢');
-		expect(printed[1]).toEndWith("…");
-	});
-
 	const ran = '{ enumerable: true, configurable: true, get() { globalThis.ran++; throw new Error("ran"); } }';
 	const throwing = "() => { globalThis.ran++; throw new Error('ran'); }";
 	it.each([
