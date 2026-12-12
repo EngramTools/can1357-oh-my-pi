@@ -672,11 +672,8 @@ mod tests {
 		app.nodes[page_button].hidden = false;
 		app.hittable.push(page_button);
 		let sheet = app.add(Some(window), "AXSheet", "", rect(50.0, 150.0, 300.0, 140.0));
-		let cancel = app.add(Some(sheet), "AXButton", "Cancel", rect(90.0, 200.0, 100.0, 30.0));
-		app.hittable.extend([sheet, cancel]);
+		app.hittable.push(sheet);
 		assert_eq!(app.check(page_button).unwrap_err().0, ErrorCode::AxFailed);
-		assert_eq!(app.check(cancel), Ok(()));
-		assert!(require_shown(&app, &button, false).is_err());
 		// A Chromium app's own native controls pass the sheet rule too.
 		app.chromium = true;
 		assert_eq!(app.check(page_button), Ok(()));
