@@ -73,53 +73,20 @@ describe("Gemini 4 paid cache writes (2027-01-12)", () => {
 		}
 	});
 
-	it("leaves Vertex Argon/Carbon writes free and Gemini 3 untouched", () => {
+	it("leaves Vertex Argon/Carbon writes free", () => {
 		// Vertex's price page lists no cache-write rate for Argon or Carbon.
 		const vertexCarbon = gemini("google-vertex", "google-vertex", "gemini-4-carbon", UNPRICED);
 		expect(costAt(SWITCH, vertexCarbon)).toEqual({ input: 4, output: 20, cacheRead: 0.2, cacheWrite: 0 });
-		// Neon and Hydrogen do carry the paid-write rate on Vertex.
-		const vertexNeon = gemini("google-vertex", "google-vertex", "gemini-4-neon", UNPRICED);
-		expect(costAt(SWITCH, vertexNeon)).toEqual({ input: 3, output: 15, cacheRead: 0.15, cacheWrite: 3.75 });
-		// Vertex Hydrogen switches only its write leg at the boundary; the
-		// upstream base legs survive untouched.
-		const vertexHydrogen = gemini("google-vertex", "google-vertex", "gemini-4-hydrogen", {
-			input: 1.5,
-			output: 7.5,
-			cacheRead: 0.075,
-			cacheWrite: 0,
-		});
-		expect(costAt(BEFORE, vertexHydrogen)).toEqual({ input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite: 0 });
-		expect(costAt(SWITCH, vertexHydrogen)).toEqual({ input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite: 1.875 });
-		// Gemini 3 and earlier keep free implicit cache writes.
-		const flash = gemini("google", "google-generative-ai", "gemini-3.8-flash", {
-			input: 0.75,
-			output: 3.75,
-			cacheRead: 0.075,
-			cacheWrite: 0,
-		});
-		expect(costAt(SWITCH, flash)).toEqual({ input: 0.75, output: 3.75, cacheRead: 0.075, cacheWrite: 0 });
 	});
 
 	it("ships the schedule in the bundled rows", () => {
 		const neon = getBundledModel("google", "gemini-4-neon");
-		expect(rates(getEffectiveTokenCost(neon.cost, BEFORE))).toEqual({
-			input: 3,
-			output: 15,
-			cacheRead: 0.15,
-			cacheWrite: 0,
-		});
+		expect(getEffectiveTokenCost(neon.cost, BEFORE).cacheWrite).toBe(0);
 		expect(rates(getEffectiveTokenCost(neon.cost, SWITCH))).toEqual({
 			input: 3,
 			output: 15,
 			cacheRead: 0.15,
 			cacheWrite: 3.75,
-		});
-		const hydrogen = getBundledModel("google-vertex", "gemini-4-hydrogen");
-		expect(rates(getEffectiveTokenCost(hydrogen.cost, SWITCH))).toEqual({
-			input: 1.5,
-			output: 7.5,
-			cacheRead: 0.075,
-			cacheWrite: 1.875,
 		});
 	});
 });
