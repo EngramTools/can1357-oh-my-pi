@@ -297,7 +297,9 @@ class Cascade {
 			while (next < jobs.length) {
 				throwIfAborted(this.#signal);
 				const job = jobs[next++]!;
-				settle(job, await this.#ask(judge, job.request, signal));
+				// A spent wave budget settles the rest unsent, so the stats count only requests made.
+				if (signal?.aborted) settle(job, { ok: false, error: "ranking budget expired" });
+				else settle(job, await this.#ask(judge, job.request, signal));
 			}
 		};
 		const settled = await Promise.allSettled(Array.from({ length: Math.min(PARALLEL, jobs.length) }, worker));
