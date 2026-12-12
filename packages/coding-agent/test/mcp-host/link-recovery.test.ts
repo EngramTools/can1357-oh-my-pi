@@ -167,10 +167,7 @@ describe("HostLink recovery", () => {
 		await settled();
 		await link.retarget(withToken("someone-else"));
 
-		expect(changes).toEqual([
-			{ identityChanged: false, authRefreshed: false },
-			{ identityChanged: true, authRefreshed: false },
-		]);
+		expect(changes).toEqual([{ identityChanged: false }, { identityChanged: true }]);
 	});
 
 	it("keeps one attachment when retargets overlap a lost tunnel, and gives every other one back", async () => {

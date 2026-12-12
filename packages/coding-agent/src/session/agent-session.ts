@@ -9211,12 +9211,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		return this.#tools.refreshBaseSystemPrompt(commitIf);
 	}
 
-	/**
-	 * Replaces connected MCP tools, enabling new names without changing existing selections.
-	 * `withdrawnToolNames` (the owning manager's snapshot) keeps a disabled tool disabled while its server is withdrawn.
-	 */
-	refreshMCPTools(mcpTools: CustomTool[], withdrawnToolNames?: ReadonlySet<string>): Promise<void> {
-		return this.#tools.refreshMCPTools(mcpTools, withdrawnToolNames);
+	/** Replaces connected MCP tools, enabling new names without changing existing selections. */
+	refreshMCPTools(mcpTools: CustomTool[]): Promise<void> {
+		return this.#tools.refreshMCPTools(mcpTools);
 	}
 
 	/**
