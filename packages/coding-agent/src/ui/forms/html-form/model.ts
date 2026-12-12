@@ -45,6 +45,8 @@ export const OTHER_ROW = -1;
 /** Action id prefix of an {@link HtmlFormAction} button: `action:<id>`. */
 export const ACTION_ACT = "action:";
 
+const WHEEL_ROWS = 3;
+
 /** Where the dialog's keys go: a field (by index) or the Submit row. */
 export type Active = number | "submit";
 
@@ -643,6 +645,17 @@ export class HtmlFormModel {
 		const active = untrack(this.active);
 		this.jumpQuestion(delta);
 		if (untrack(this.active) === active) this.#keepScroll = true;
+	}
+
+	wheel(delta: 1 | -1): boolean {
+		const here = this.#paintedHere();
+		if (!here) return false;
+		const scroll = untrack(this.scroll);
+		const shown = Math.max(-here.questionBelow, Math.min(scroll, here.questionAbove));
+		const next = Math.max(-here.questionBelow, Math.min(here.questionAbove, shown - delta * WHEEL_ROWS));
+		if (next === shown) return false;
+		this.scroll.set(next);
+		return true;
 	}
 
 	/** Move through the field's rows, scroll through the gap, then enter the neighbouring field's nearest row. */
