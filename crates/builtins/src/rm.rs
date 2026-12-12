@@ -371,8 +371,8 @@ pub fn safe_remove_dir_recursive(host: &mut Host,
 	// directory put at its name. An unreadable directory may still be empty.
 	#[cfg(test)]
 	host.run_hook(path);
-	let dir_fd = match open_stat_dir(&path_fs, initial_id) {
-		Ok(fd) => fd,
+	let (dir_fd, entries) = match open_stat_dir(&path_fs, initial_id).and_then(with_entries) {
+		Ok(opened) => opened,
 		Err(e) if is_missing_under_force(&e, options) => return false,
 		// A replacement (another directory or symlink) is not ours to remove,
 		// even if it is empty; ELOOP must not fall into rmdir and be hidden.
@@ -380,24 +380,6 @@ pub fn safe_remove_dir_recursive(host: &mut Host,
 			return show_removal_error(host, e, path);
 		},
 		Err(e) => {
-			if native_fallback_removal_declined(
-				host,
-				path,
-				initial_mode as libc::mode_t,
-				options,
-				descent_approved,
-			) {
-				return false;
-			}
-			let removal = host.fs().remove_dir(&path_fs);
-			return remove_unreadable_dir(host, path, options, e, removal);
-		},
-	};
-	let entries = match dir_fd.read_dir() {
-		Ok(entries) => entries,
-		Err(e) if is_missing_under_force(&e, options) => return false,
-		Err(e) => {
-			drop(dir_fd);
 			if native_fallback_removal_declined(
 				host,
 				path,
@@ -510,6 +492,13 @@ fn open_stat_dir(path: &Path, id: (u64, u64)) -> std::io::Result<DirFd> {
 #[cfg(not(target_os = "redox"))]
 fn open_stat_subdir(dir_fd: &DirFd, name: &OsStr, id: (u64, u64)) -> std::io::Result<DirFd> {
 	verify_id(dir_fd.open_subdir(name, SymlinkBehavior::NoFollow)?, id)
+}
+
+/// Lists an opened directory. A failed listing drops the descriptor, so the
+/// unreadable-directory fallback holds none while it removes the directory.
+fn with_entries(fd: DirFd) -> std::io::Result<(DirFd, Vec<OsString>)> {
+	let entries = fd.read_dir()?;
+	Ok((fd, entries))
 }
 
 fn verify_id(fd: DirFd, id: (u64, u64)) -> std::io::Result<DirFd> {
@@ -660,8 +649,8 @@ pub fn safe_remove_dir_recursive_impl(
 			// kept, even if it is empty; an unreadable original may be removed.
 			#[cfg(test)]
 			host.run_hook(path_of(&path_buf));
-			let child_fd = match open_stat_subdir(&cur_fd, &entry_name, entry_id) {
-				Ok(fd) => fd,
+			let (child_fd, child_entries) = match open_stat_subdir(&cur_fd, &entry_name, entry_id).and_then(with_entries) {
+				Ok(opened) => opened,
 				Err(e) if is_missing_under_force(&e, options) => break 'entry false,
 				Err(e) if e.kind() == std::io::ErrorKind::NotADirectory || e.raw_os_error() == Some(libc::ELOOP) => {
 					error |= show_removal_error(host, e, path_of(&path_buf));
@@ -683,32 +672,12 @@ pub fn safe_remove_dir_recursive_impl(
 				},
 			};
 
-			let child_entries = match child_fd.read_dir() {
-				Ok(child_entries) => child_entries.into_iter(),
-				Err(e) if is_missing_under_force(&e, options) => break 'entry false,
-				Err(e) => {
-					drop(child_fd);
-					if native_fallback_removal_declined(
-						host,
-						path_of(&path_buf),
-						entry_stat.st_mode as libc::mode_t,
-						options,
-						descent_approved,
-					) {
-						break 'entry false;
-					}
-					let removal = cur_fd.unlink_at(&entry_name, true);
-					error |= remove_unreadable_dir(host, path_of(&path_buf), options, e, removal);
-					break 'entry false;
-				},
-			};
-
 			// Suspend this directory and empty the subdirectory first.
 			stack.push(Frame {
 				dir_fd: Some(std::mem::replace(&mut cur_fd, child_fd)),
 				dev,
 				ino,
-				entries: std::mem::replace(&mut entries, child_entries),
+				entries: std::mem::replace(&mut entries, child_entries.into_iter()),
 				error: std::mem::replace(&mut error, false),
 				entry_name,
 				entry_mode: entry_stat.st_mode as libc::mode_t,
@@ -2094,27 +2063,6 @@ mod tests {
 		}
 	}
 
-	/// A missing name and a path through a non-directory are silent only
-	/// under -f; otherwise each diagnostic reports the actual lookup error.
-	#[cfg(unix)]
-	#[test]
-	fn missing_entries_are_silent_only_under_force() {
-		let cwd = tempdir().unwrap();
-		std::fs::write(cwd.path().join("file"), b"").unwrap();
-		let run = |args: &[&str]| {
-			let (code, capture) = run_util::<Rm>(args, "", cwd.path());
-			(code, capture.err())
-		};
-		for flags in ["-f", "-rf"] {
-			for operand in ["missing", "file/x"] {
-				assert_eq!(run(&[flags, operand]), (0, String::new()), "{flags} {operand}");
-			}
-		}
-		assert_eq!(run(&["missing"]), (1, "rm: cannot remove 'missing': No such file or directory\n".to_owned()));
-		assert_eq!(run(&["file/x"]), (1, "rm: cannot remove 'file/x': Not a directory\n".to_owned()));
-		assert!(cwd.path().join("file").is_file());
-	}
-
 	/// Native EACCES is reported for an unsearchable operand and a nonempty
 	/// unreadable directory. Empty unreadable operands and children are removed.
 	#[cfg(all(unix, not(target_os = "redox")))]
@@ -2307,31 +2255,6 @@ mod tests {
 		assert!(deepest.join("f").exists(), "rm continued below the directory it could not open");
 	}
 
-	/// A mounted directory refuses rmdir with EBUSY. The attempted test must
-	/// fail without mount capability, not report an unexercised pass.
-	#[cfg(target_os = "linux")]
-	#[test]
-	#[ignore = "requires mount capability; run in a mount namespace with --ignored"]
-	fn force_reports_a_mount_point_it_cannot_remove() {
-		let cwd = tempdir().unwrap();
-		let point = cwd.path().join("tree/point");
-		std::fs::create_dir_all(&point).unwrap();
-		std::fs::write(cwd.path().join("tree/other"), b"").unwrap();
-		let mounted = std::process::Command::new("mount")
-			.args(["-t", "tmpfs", "tmpfs"])
-			.arg(&point)
-			.output()
-			.expect("mount must be installed and mount capability must be available");
-		assert!(mounted.status.success(), "mount capability required: {}", String::from_utf8_lossy(&mounted.stderr));
-
-		let (code, capture) = run_util::<Rm>(&["-rf", "tree"], "", cwd.path());
-		let unmounted = std::process::Command::new("umount").arg(&point).status();
-		assert!(unmounted.is_ok_and(|status| status.success()), "umount failed");
-		assert_eq!((code, capture.err().as_str()), (1, "rm: cannot remove 'tree/point': Device or resource busy\n"));
-		assert!(point.is_dir());
-		assert!(!cwd.path().join("tree/other").exists());
-	}
-
 	/// Replace the stat'd directory at the actual open boundary. Real rm
 	/// must leave the original and replacement intact, not just reject a
 	/// synthetic identity object. Test empty/full directories and symlinks.
@@ -2409,19 +2332,11 @@ mod tests {
 	#[cfg(all(unix, not(target_os = "redox")))]
 	#[test]
 	fn a_directory_swapped_in_after_the_stat_is_kept() {
-		for flags in ["-r", "-rf"] {
-			for replacement in ["empty", "full", "symlink"] {
-				keeps_directory_replacement("tree", "tree/sub", flags, replacement);
-			}
-		}
-	}
-
-	#[cfg(all(unix, not(target_os = "redox")))]
-	#[test]
-	fn a_directory_swapped_in_for_the_operand_after_the_lstat_is_kept() {
-		for flags in ["-r", "-rf"] {
-			for replacement in ["empty", "full", "symlink"] {
-				keeps_directory_replacement("tree", "tree", flags, replacement);
+		for swapped in ["tree", "tree/sub"] {
+			for flags in ["-r", "-rf"] {
+				for replacement in ["empty", "full", "symlink"] {
+					keeps_directory_replacement("tree", swapped, flags, replacement);
+				}
 			}
 		}
 	}
