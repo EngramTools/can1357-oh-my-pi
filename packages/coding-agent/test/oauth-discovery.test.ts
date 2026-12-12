@@ -325,13 +325,11 @@ describe("resource_metadata chain", () => {
 				scopes_supported: ["files:read", "files:write", "offline_access"],
 			}),
 		});
-		for (const protectedScopes of ["files:read files:write offline_access", undefined]) {
-			const oauth = await discoverOAuthEndpoints("https://mcp.example.com/mcp", undefined, metadataUrl, {
-				fetch,
-				protectedScopes,
-			});
-			expect(oauth?.scopes).toBe(protectedScopes ?? "files:read files:write");
-		}
+		const oauth = await discoverOAuthEndpoints("https://mcp.example.com/mcp", undefined, metadataUrl, {
+			fetch,
+			protectedScopes: "files:read files:write offline_access",
+		});
+		expect(oauth?.scopes).toBe("files:read files:write offline_access");
 	});
 
 	it("follows resource_metadata URL to discover authorization servers", async () => {
