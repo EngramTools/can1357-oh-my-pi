@@ -466,16 +466,11 @@ describe("update-cli Homebrew keg reclamation", () => {
 	const versions = ["19.4.9", "19.4.10", "19.4.11"];
 	const linked = "19.4.11";
 	const allKegs = [...versions].sort();
+	// The fixture brew is a POSIX shell script; cleanup itself only runs on macOS, so spoof it elsewhere.
 	const cleanup = (brew: string) => withPlatform("darwin", () => updateCli.cleanupUnusedHomebrewKegs(brew));
-	// The fixture brew is a POSIX shell script. Cleanup itself only runs on macOS. Spoof it elsewhere.
-	// Cleanup asks `/usr/sbin/lsof` whether each old keg is idle. Without it every keg is retained. Tests
-	// that reach that probe would pass or fail for the wrong reason. Hosts whose lsof warns about unrelated
-	// mounts retain every keg too. A noisy probe skips these tests the same way.
-	const noLsof = (() => {
-		if (process.platform === "win32" || !nodeFs.existsSync("/usr/sbin/lsof")) return true;
-		const probe = Bun.spawnSync(["/usr/sbin/lsof", "+w", "--", import.meta.path], { stdout: "pipe", stderr: "pipe" });
-		return probe.stderr.length > 0;
-	})();
+	// Cleanup asks `/usr/sbin/lsof` whether each old keg is idle; without it every keg is retained, so tests
+	// that reach that probe would pass or fail for the wrong reason.
+	const noLsof = process.platform === "win32" || !nodeFs.existsSync("/usr/sbin/lsof");
 
 	function inventory(linkedKeg = linked): string {
 		return JSON.stringify({

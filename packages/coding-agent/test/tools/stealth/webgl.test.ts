@@ -236,24 +236,9 @@ const fixture = browserFixture({ args: SOFTWARE_RENDERER_ARGS });
 
 const probe = (scripts: string) => fixture.probe<Report>(PROBE, [scripts]);
 
-const controlProbe = (async () => {
-	try {
-		return await probe(CONTROL);
-	} catch {
-		return undefined;
-	}
-})();
-// Hosts whose headless browser cannot create a WebGL context have nothing to patch.
-const webglAvailable = await controlProbe.then(
-	report => report?.versions.webgl != null && report?.versions.webgl2 != null,
-);
-
 let cached: Promise<{ patched: Report; control: Report }> | undefined;
 function reports(): Promise<{ patched: Report; control: Report }> {
-	cached ??= Promise.all([probe(PATCHED), controlProbe]).then(([patched, control]) => ({
-		patched,
-		control: control as Report,
-	}));
+	cached ??= Promise.all([probe(PATCHED), probe(CONTROL)]).then(([patched, control]) => ({ patched, control }));
 	return cached;
 }
 
@@ -276,7 +261,7 @@ function versionOf(report: Report, kind: "webgl" | "webgl2"): VersionReport {
 
 const NATIVE_METHOD = (name: string) => `function ${name}() { [native code] }`;
 
-describe.skipIf(!fixture.available || !webglAvailable)("stealth webgl patch", () => {
+describe.skipIf(!fixture.available)("stealth webgl patch", () => {
 	it.each(["webgl", "webgl2"] as const)(
 		"changes only GPU identity and keeps %s native behavior",
 		async kind => {
