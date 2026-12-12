@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { Database } from "bun:sqlite";
 import { AuthStorage, SqliteAuthCredentialStore } from "@oh-my-pi/pi-ai";
 import { encodeHostError, MCP_RESTART_METHOD, MCP_STATUS_METHOD } from "@oh-my-pi/pi-coding-agent/mcp/host/contract";
 import { HostLink } from "@oh-my-pi/pi-coding-agent/mcp/link";
@@ -396,6 +397,49 @@ describe("MCPManager on a scripted host", () => {
 			session.close();
 			loginProcess.close();
 		}
+	});
+
+	describe("a stored login that can no longer authorize", () => {
+		async function withUnusableLogin(run: () => Promise<void>): Promise<void> {
+			const auth = new AuthStorage(new SqliteAuthCredentialStore(new Database(":memory:")));
+			try {
+				await auth.credentials.reload();
+				// Expired, with an authoritative lifetime and no refresh token to renew it.
+				const login: oauthFlow.MCPStoredOAuthCredential = {
+					type: "oauth",
+					access: "dead",
+					refresh: "",
+					expires: Date.now() - 60_000,
+					expiresInferred: false,
+				};
+				await auth.credentials.set(oauthFlow.mcpOAuthCredentialId(URL), login);
+				manager.setAuthStorage(auth);
+				await run();
+			} finally {
+				auth.close();
+			}
+		}
+
+		it("connects without credentials and says why", async () => {
+			await withUnusableLogin(async () => {
+				const tunnel = await connect();
+
+				expect(authorization(tunnel)).toBeUndefined();
+				const connected = events.find(event => event.type === "connected");
+				expect(connected).toMatchObject({ serverName: SERVER, warning: expect.stringContaining("log in again") });
+			});
+		});
+
+		it("reports the login as needing renewal when the server refuses the credential-less connect", async () => {
+			await withUnusableLogin(async () => {
+				host.resolveFailures.push(unauthorized());
+				const failed = nextStatus("failed");
+
+				await manager.connectServers({ [SERVER]: { type: "http", url: URL } }, {});
+
+				expect(await failed).toMatchObject({ serverName: SERVER, error: expect.stringContaining("log in again") });
+			});
+		});
 	});
 
 	it("refreshes once when the reload after a refresh is refused as well", async () => {

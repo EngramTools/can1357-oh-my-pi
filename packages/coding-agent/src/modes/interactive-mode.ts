@@ -91,6 +91,7 @@ import { LSP_STARTUP_EVENT_CHANNEL, type LspStartupEvent } from "../lsp/startup-
 import type { MCPManager } from "../mcp";
 import {
 	formatMCPConnectionStatusMessage,
+	formatMCPLoginWarning,
 	isMcpConnectionStatusEvent,
 	MCP_CONNECTION_STATUS_EVENT_CHANNEL,
 	type McpConnectionFailure,
@@ -2409,6 +2410,10 @@ export class InteractiveMode implements InteractiveModeContext {
 	}
 
 	#handleMcpConnectionStatusEvent(event: McpConnectionStatusEvent): void {
+		// A skipped login needs the user's action, so it shows even when startup is quiet.
+		if (event.type === "connected" && event.warning) {
+			this.showWarning(formatMCPLoginWarning(event.serverName, event.warning));
+		}
 		if (cfgStartupQuiet.get(this.settings)) return;
 		const status = this.#mcpStatus;
 		if (event.type === "connecting") {

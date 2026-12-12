@@ -470,6 +470,8 @@ export class MCPManager implements MCPManagerApi {
 	 */
 	readonly #owner = Bun.randomUUIDv7();
 	#connections = new Map<string, HostedMCPConnection>();
+	/** Why each server last connected without credentials: its stored login could not authorize a request. */
+	#unusableLogins = new Map<string, MCPOAuthLoginRequiredError>();
 	/** Newest upstream status the host reported per server, from the first attach on. */
 	#runtimes = new Map<string, McpUpstreamStatus>();
 	/**
@@ -600,7 +602,15 @@ export class MCPManager implements MCPManagerApi {
 		};
 	}
 
+	/** A `connected` event for a server whose stored login was skipped carries why, for the user to log in again. */
+	#withLoginWarning(event: McpConnectionStatusEvent): McpConnectionStatusEvent {
+		if (event.type !== "connected" || event.warning) return event;
+		const unusable = this.#unusableLogins.get(event.serverName);
+		return unusable ? { ...event, warning: unusable.message } : event;
+	}
+
 	#emitConnectionStatus(event: McpConnectionStatusEvent): void {
+		event = this.#withLoginWarning(event);
 		if (event.type === "failed") this.#lastConnectErrors.set(event.serverName, event.error);
 		else if (event.type === "connected") this.#lastConnectErrors.delete(event.serverName);
 		if (event.type === "failed" && this.#startupServers.has(event.serverName)) {
@@ -1078,6 +1088,7 @@ export class MCPManager implements MCPManagerApi {
 		startup?: boolean,
 	): Promise<MCPLoadResult> {
 		const notify = (event: McpConnectionStatusEvent) => {
+			event = this.#withLoginWarning(event);
 			onStatus?.(event);
 			this.#emitConnectionStatus(event);
 		};
@@ -1145,7 +1156,7 @@ export class MCPManager implements MCPManagerApi {
 
 			// Resolve auth config before connecting, but do so per-server in parallel.
 			const connectionPromise = (async () => {
-				const resolvedConfig = await this.#resolveAuthConfig(config, { signal: connectSignal });
+				const resolvedConfig = await this.#resolveConnectConfig(name, config, connectSignal);
 				return this.#connect(name, config, resolvedConfig, scope);
 			})().then(
 				async connection => {
@@ -2231,7 +2242,7 @@ export class MCPManager implements MCPManagerApi {
 		this.#ready.delete(name);
 		const signal = this.#serverScopes.get(name)?.signal ?? this.#connectAbort.signal;
 		const link = connection.transport;
-		const resolvedConfig = await this.#resolveAuthConfig(config, { signal });
+		const resolvedConfig = await this.#resolveConnectConfig(name, config, signal);
 		// The config may have gained or lost refreshable credentials since the link was wired (`/mcp reauth`, or a
 		// login another process stored, which only the poll in the resolution above makes visible).
 		link.onAuthError = this.#authRefreshHook(config);
@@ -2290,6 +2301,25 @@ export class MCPManager implements MCPManagerApi {
 		const scope = { controller, signal: AbortSignal.any([this.#connectAbort.signal, controller.signal]) };
 		this.#serverScopes.set(name, scope);
 		return scope;
+	}
+
+	/**
+	 * Resolve `config` for a connect. A stored login that can no longer authorize a request does not stop the
+	 * connect: the server is tried without credentials, since it may serve anonymous requests, and the login's
+	 * failure is kept for the `connected` warning. A server that refuses the credential-less connect reaches the
+	 * auth-error hook, whose forced refresh reports the login as needing renewal.
+	 */
+	async #resolveConnectConfig(name: string, config: MCPServerConfig, signal: AbortSignal): Promise<MCPServerConfig> {
+		try {
+			const resolved = await this.#resolveAuthConfig(config, { signal });
+			this.#unusableLogins.delete(name);
+			return resolved;
+		} catch (error) {
+			if (!(error instanceof MCPOAuthLoginRequiredError)) throw error;
+			logger.warn("MCP OAuth login unusable; connecting without credentials", { path: `mcp:${name}`, error });
+			this.#unusableLogins.set(name, error);
+			return this.#resolveAuthConfig(config, { signal, oauth: false });
+		}
 	}
 
 	/** Connect `name` through the host as this manager: its instance, its roots, its notification handling. */
@@ -2382,7 +2412,7 @@ export class MCPManager implements MCPManagerApi {
 	): Promise<MCPServerConnection> {
 		// Opened before resolving credentials: a disconnect during that wait must abort this connect too.
 		const scope = this.#beginConnect(name);
-		const resolvedConfig = await this.#resolveAuthConfig(config, { signal: scope.signal });
+		const resolvedConfig = await this.#resolveConnectConfig(name, config, scope.signal);
 		const connection = await this.#connect(name, config, resolvedConfig, scope);
 
 		connection.config = config;
