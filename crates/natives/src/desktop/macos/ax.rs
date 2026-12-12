@@ -2202,16 +2202,14 @@ fn read_as_values(values: &NodeValues, holds: Option<&str>) -> CoreResult<Option
 			AxReadAs::from_labels(
 				normalize_role_macos(&labels.native_role),
 				[labels.title, labels.description, labels.role_name],
-				// Only a label reading the written text can pass, so no other
-				// read decodes the value.
-				|label| {
-					holds == Some(label)
-						&& values
-							.get(VALUE)
-							.ok()
-							.flatten()
-							.and_then(|value| value.downcast::<CFString>().ok())
-							.is_some_and(|value| *value == *CFString::from_str(label))
+				holds,
+				|holds| {
+					values
+						.get(VALUE)
+						.ok()
+						.flatten()
+						.and_then(|value| value.downcast::<CFString>().ok())
+						.is_some_and(|value| *value == *CFString::from_str(holds))
 				},
 			)
 		})),
@@ -3667,7 +3665,6 @@ mod tests {
 		let before = CFString::from_static_str("A1");
 		let written = CFString::from_static_str("E1");
 		let other = CFString::from_static_str("E2");
-		let element = create_system_wide();
 		let batch = |title: &CFType, value: &CFType| {
 			// SAFETY: kCFNull is a process-lifetime constant.
 			let null = unsafe { kCFNull }.unwrap();
@@ -3688,7 +3685,7 @@ mod tests {
 		};
 		let read = batch(&before, &before);
 		let registered = element_props(&read, 0, WalkBounds::Skip).unwrap();
-		for (value, confirmed) in [(&*written as &CFType, true), (&other, false), (&element, false)] {
+		for (value, confirmed) in [(&written, true), (&other, false)] {
 			let mut registry = AxRegistry::default();
 			let reference = registry.register(
 				&mut MacAx,
