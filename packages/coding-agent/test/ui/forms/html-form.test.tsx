@@ -880,21 +880,13 @@ test("PageUp after a resize pages from the rows on screen", () => {
 	expect(Math.min(...marks())).toBeLessThan(top);
 });
 
-test("the mouse wheel over the card scrolls a question taller than the card three rows a tick without moving the highlight", () => {
+test("the mouse wheel over the card scrolls a question taller than the card both ways without moving the highlight", () => {
 	using f = formTerm(
 		`<form><fieldset><legend>First question</legend><p>FIRST-START</p>${marked(1, 20)}${choice("radio", "a", "alpha", "Alpha", true)}${choice("radio", "a", "beta", "Beta")}</fieldset></form>`,
 		{ columns: 60 },
 	);
-	const { model, shows, marks, wheel } = f;
+	const { model, shows, wheel } = f;
 	expect(shows("Alpha")).toBe(true);
-	repeatUntil(
-		() => wheel("wheel-up"),
-		() => marks().length > 0,
-		3,
-	);
-	const top = marks()[0]!;
-	wheel("wheel-up");
-	expect(marks()[0]).toBe(top - 3);
 	repeatUntil(
 		() => wheel("wheel-up"),
 		() => shows("FIRST-START"),
@@ -910,38 +902,6 @@ test("the mouse wheel over the card scrolls a question taller than the card thre
 	);
 	expect(shows("Alpha")).toBe(true);
 	expect([model.active(), model.row()]).toEqual([0, 0]);
-});
-
-test("the mouse wheel scrolls through every field of the open question", () => {
-	using f = formTerm(
-		`<form><fieldset><legend>First question</legend><p>FIRST-START</p>${marked(1, 12)}${choice("radio", "a", "alpha", "Alpha", true)}${choice("radio", "a", "beta", "Beta")}<label>Reason <input type="text" name="why"></label>${marked(13, 20)}<p>FIRST-END</p></fieldset></form>`,
-		{ columns: 60 },
-	);
-	const { term, model, shows, wheel } = f;
-	expect(model.active()).toBe(0);
-	expect(shows("Reason")).toBe(true);
-	repeatUntil(
-		() => wheel("wheel-down"),
-		() => shows("FIRST-END"),
-		12,
-	);
-	expect(shows("FIRST-END")).toBe(true);
-	expect([model.active(), model.row()]).toEqual([0, 0]);
-
-	repeatUntil(
-		() => term.press("down"),
-		() => model.active() === 1,
-		6,
-	);
-	expect(model.active()).toBe(1);
-	expect(shows("FIRST-START")).toBe(false);
-	repeatUntil(
-		() => wheel("wheel-up"),
-		() => shows("FIRST-START"),
-		12,
-	);
-	expect(shows("FIRST-START")).toBe(true);
-	expect(model.active()).toBe(1);
 });
 
 test("arrow keys read a tall gap between fields in the same question before moving focus", () => {

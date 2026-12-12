@@ -259,7 +259,6 @@ const lookMice = new Map<string, NonNullable<Widget["mouse"]>>();
 export function defineAskCardLook(look: string, painter: Painter, mouse?: Widget["mouse"]): void {
 	looks.set(look, painter);
 	if (mouse) lookMice.set(look, mouse);
-	else lookMice.delete(look);
 }
 
 defineRoleWidget("col", "omp.ask.card", {
