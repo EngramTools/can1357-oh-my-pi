@@ -5293,13 +5293,13 @@ export interface SnapcompactRenderOptions {
  * child down with this process:
  * - Unix: a double fork. The intermediate child `setsid()`s, forks the real
  *   child and exits, so the child is reparented to init (or the nearest
- *   subreaper) instead of keeping this process as its PPID, which
- *   PPID-walking tree killers follow regardless of sessions.
+ *   subreaper) instead of keeping this process as its PPID, which PPID-walking
+ *   tree killers follow regardless of sessions.
  * - Windows: no console (`DETACHED_PROCESS`), and the child leaves every job
  *   this process belongs to (`CREATE_BREAKAWAY_FROM_JOB`), so a terminal host
- *   that terminates its job on close does not take it down. A job that
- *   forbids breakaway makes `CreateProcessW` fail with `ERROR_ACCESS_DENIED`;
- *   the child is then started inside the job.
+ *   that terminates its job on close does not take it down. A job that forbids
+ *   breakaway makes `CreateProcessW` fail with `ERROR_ACCESS_DENIED`; the
+ *   child is then started inside the job.
  *
  * Returns the child's pid.
  *
