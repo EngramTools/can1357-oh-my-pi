@@ -14,6 +14,7 @@
 - Fixed macOS background drags whose outcome nothing reads back (such as a middle-button drag) returning a plain success; the result now says so ([#22655](https://github.com/can1357/oh-my-pi/pull/22655) by [@will-bogusz](https://github.com/will-bogusz))
 - Fixed macOS `setValue` and `type` into a field named by its own content (such as a spreadsheet's Name Box) throwing `AxUnconfirmed` after a correct write ([#22658](https://github.com/can1357/oh-my-pi/pull/22658) by [@will-bogusz](https://github.com/will-bogusz))
 - Fixed Windows `setValue` writing a native text field or combo box whose top-level window is disabled (behind a modal dialog) and returning success; it now throws `InputFailed` with nothing written ([#22660](https://github.com/can1357/oh-my-pi/pull/22660) by [@will-bogusz](https://github.com/will-bogusz))
+- Fixed built-in `rm -f` silently ignoring errors other than nonexistent names, such as `Permission denied`, and `rm` without `-f` reporting every failed lookup as `No such file or directory`. `rm -r` no longer empties a directory swapped in while it runs ([#22560](https://github.com/can1357/oh-my-pi/pull/22560) by [@sjawhar](https://github.com/sjawhar)).
 
 ## [19.5.1] - 2026-12-11
 
@@ -33,7 +34,6 @@
 - Fixed incorrect Latin-1 glyphs in snapcompact frames rendered with Menlo on macOS and similar fonts ([#22390](https://github.com/can1357/oh-my-pi/pull/22390) by [@will-bogusz](https://github.com/will-bogusz)).
 - Fixed Windows WPF scrolling with both `dx` and `dy`: when one axis is at its limit and the other has no scrollable container at the target, background scrolling now reports `BackgroundUnavailable` instead of `InputFailed`, allowing the default takeover fallback to retry with a real wheel event ([#22377](https://github.com/can1357/oh-my-pi/pull/22377) by [@will-bogusz](https://github.com/will-bogusz)).
 - Fixed the embedded shell hanging when a subshell ends on an error message, such as `( : ${x:?unset} )`, while its stderr cannot accept output right away ([#22561](https://github.com/can1357/oh-my-pi/pull/22561) by [@sjawhar](https://github.com/sjawhar)).
-- Fixed built-in `rm -f` silently ignoring errors other than nonexistent names, such as `Permission denied`, and `rm` without `-f` reporting every failed lookup as `No such file or directory`. `rm -r` no longer empties a directory swapped in while it runs ([#22560](https://github.com/can1357/oh-my-pi/pull/22560) by [@sjawhar](https://github.com/sjawhar)).
 
 ## [19.4.11] - 2026-12-10
 
