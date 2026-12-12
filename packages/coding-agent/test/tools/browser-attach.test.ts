@@ -17,11 +17,11 @@ import { createBrowserPrelude, resolveBrowserKind } from "@oh-my-pi/pi-coding-ag
 import {
 	attachPageWithTimeout,
 	buildSpawnArgs,
-	defaultChromiumProfile,
 	findFreeCdpPort,
 	findReusableCdp,
 	gracefulKillTreeOnce,
 	normalizeAppArgs,
+	ownedChromiumProfile,
 	pickElectronTarget,
 	probeCdpStatus,
 	waitForCdp,
@@ -539,7 +539,7 @@ describe("pickElectronTarget", () => {
 			const signal = controller.signal;
 			let opening: Promise<unknown> = Promise.resolve();
 			try {
-				const owned = path.join(defaultChromiumProfile(exe), "Default", "Preferences");
+				const owned = path.join(ownedChromiumProfile(exe, [])!, "Default", "Preferences");
 				// Bun drops `--user-data-dir`, so the stand-in Chromium posts the Preferences of the profile it is given.
 				const file = JSON.stringify(profile ? path.join(profile, "Default", "Preferences") : owned);
 				const childScript = `let body = "{}"; try { body = await Bun.file(${file}).text(); } catch {} await fetch(${JSON.stringify(marker.url.href)}, { method: "POST", body });`;

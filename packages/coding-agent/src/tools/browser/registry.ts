@@ -6,13 +6,11 @@ import { ToolAbortError, ToolError } from "../tool-errors";
 import { shortenPath } from "../../utils/render-utils";
 import {
 	buildSpawnArgs,
-	defaultChromiumProfile,
 	findFreeCdpPort,
 	findReusableCdp,
-	findUserDataDirInArgs,
 	gracefulKillTreeOnce,
-	isChromiumBrowserExecutable,
 	normalizeAppArgs,
+	ownedChromiumProfile,
 	waitForCdp,
 } from "./attach";
 import { type CmuxKind, CmuxUnavailableError } from "./cmux/rpc";
@@ -420,10 +418,8 @@ async function openSpawnedHandle(
 	} else {
 		const port = await findFreeCdpPort();
 		const launchArgs = [...buildSpawnArgs(exe, appArgs), `--remote-debugging-port=${port}`];
-		// A Chromium given no profile of the caller's starts on omp's own, as `buildSpawnArgs` and `findReusableCdp` decide.
-		if (isChromiumBrowserExecutable(exe) && findUserDataDirInArgs(appArgs) === null) {
-			await seedOwnedProfilePreferences(defaultChromiumProfile(exe));
-		}
+		const owned = ownedChromiumProfile(exe, appArgs);
+		if (owned !== null) await seedOwnedProfilePreferences(owned);
 		const child = Bun.spawn([exe, ...launchArgs], {
 			cwd: opts.cwd,
 			stdout: "ignore",
