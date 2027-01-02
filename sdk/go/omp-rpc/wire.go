@@ -6097,8 +6097,6 @@ type SubagentProgressPayload struct {
 	CompactionBoundaries *CompactionBoundaries `json:"compactionBoundaries,omitempty"`
 	SessionFile          *string               `json:"sessionFile,omitempty"`
 	Detached             *bool                 `json:"detached,omitempty"`
-	// Original agent creation time in Unix milliseconds, shared by all turns.
-	CreatedAt *int64 `json:"createdAt,omitempty"`
 }
 
 func (v *SubagentProgressPayload) UnmarshalJSON(data []byte) error {
@@ -6118,7 +6116,6 @@ func (v *SubagentProgressPayload) decodeFrom(raw map[string]json.RawMessage) err
 	d.optional("compactionBoundaries", &out.CompactionBoundaries)
 	d.optional("sessionFile", &out.SessionFile)
 	d.optional("detached", &out.Detached)
-	d.optional("createdAt", &out.CreatedAt)
 	if d.err != nil {
 		return d.err
 	}

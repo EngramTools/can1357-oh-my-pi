@@ -1460,8 +1460,6 @@ export interface SubagentProgressPayload {
 	compactionBoundaries?: CompactionBoundaries | null;
 	sessionFile?: string;
 	detached?: boolean;
-	/** Original agent creation time in Unix milliseconds, shared by all turns. */
-	createdAt?: number;
 }
 
 export interface SubagentEventPayload {

@@ -5012,9 +5012,6 @@ pub struct SubagentProgressPayload {
 	pub session_file: Option<String>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub detached: Option<bool>,
-	/// Original agent creation time in Unix milliseconds, shared by all turns.
-	#[serde(rename = "createdAt", default, skip_serializing_if = "Option::is_none")]
-	pub created_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -203,7 +203,9 @@ export class RpcSubagentRegistry {
 		const sessionFile = payload.sessionFile ?? existing?.sessionFile;
 		const snapshot: RpcSubagentSnapshot = {
 			id: payload.id,
-			createdAt: existing?.createdAt ?? payload.createdAt,
+			// The registry owns it. Read once per start: a finished or lost agent can already have left the registry.
+			createdAt:
+				payload.status === "started" ? AgentRegistry.global().get(payload.id)?.createdAt : existing?.createdAt,
 			index: payload.index,
 			agent: payload.agent,
 			agentSource: payload.agentSource,
@@ -224,11 +226,7 @@ export class RpcSubagentRegistry {
 			this.#subagents.set(payload.id, snapshot);
 		}
 		if (this.#subscriptionLevel !== "off") {
-			const { createdAt } = snapshot;
-			this.#output({
-				type: "subagent_lifecycle",
-				payload: payload.createdAt === createdAt ? payload : { ...payload, createdAt },
-			});
+			this.#output({ type: "subagent_lifecycle", payload: { ...payload, createdAt: snapshot.createdAt } });
 		}
 	}
 
@@ -257,7 +255,7 @@ export class RpcSubagentRegistry {
 			compactionBoundaries: payload.compactionBoundaries,
 		});
 		if (this.#subscriptionLevel !== "off") {
-			this.#output({ type: "subagent_progress", payload: { ...payload, createdAt: existing.createdAt } });
+			this.#output({ type: "subagent_progress", payload });
 		}
 	}
 

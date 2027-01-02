@@ -87,7 +87,6 @@ export const frameDefs = {
 		),
 		"sessionFile?": "string",
 		"detached?": "boolean",
-		"createdAt?": doc("number.integer", "Original agent creation time in Unix milliseconds, shared by all turns."),
 	},
 	SubagentEventPayload: { id: "string", event: "RpcAgentEvent" },
 	SubagentLifecycleEvent: doc(

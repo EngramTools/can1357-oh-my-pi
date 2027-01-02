@@ -1712,8 +1712,6 @@ class SubagentProgressPayload:
     """Where the subagent's own session compacts; null when no automatic compaction would run or its window is unknown, absent until its session reports."""
     session_file: str | None = None
     detached: bool | None = None
-    created_at: int | None = None
-    """Original agent creation time in Unix milliseconds, shared by all turns."""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -3523,7 +3521,6 @@ def parse_subagent_progress_payload(value: object, path: str = "SubagentProgress
         compaction_boundaries=optional(payload, "compactionBoundaries", nullable(parse_compaction_boundaries), path),
         session_file=optional(payload, "sessionFile", decode_str, path),
         detached=optional(payload, "detached", decode_bool, path),
-        created_at=optional(payload, "createdAt", decode_int, path),
     )
 
 

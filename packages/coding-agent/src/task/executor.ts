@@ -4147,7 +4147,7 @@ function emitSubagentStarted(
 		description?: string;
 	},
 	agent: Pick<AgentDefinition, "name" | "source">,
-	start: { id: string; detached?: boolean; sessionFile?: string; index: number; createdAt?: number },
+	start: { id: string; detached?: boolean; sessionFile?: string; index: number },
 ): StartedSubagentLifecycle {
 	const payload: SubagentLifecyclePayload = {
 		id: start.id,
@@ -4159,8 +4159,6 @@ function emitSubagentStarted(
 		status: "started",
 		sessionFile: start.sessionFile,
 		index: start.index,
-		// Legacy transcripts can fall back to a fractional filesystem birth time.
-		createdAt: start.createdAt === undefined ? undefined : Math.trunc(start.createdAt),
 	};
 	const emit = (frame: SubagentLifecyclePayload) =>
 		emitSubagentFrame(options.eventBus, options.subagentEventBus, TASK_SUBAGENT_LIFECYCLE_CHANNEL, frame);
@@ -4210,7 +4208,6 @@ export interface ObservedSubagentRun {
  */
 export function observeSubagentRun(session: AgentSession, options: ObserveSubagentRunOptions): ObservedSubagentRun {
 	const { id, agent, assignment, sessionFile } = options;
-	const createdAt = AgentRegistry.global().get(id)?.createdAt;
 	const monitor = createSubagentRunMonitor({
 		index: 0,
 		id,
@@ -4226,7 +4223,7 @@ export function observeSubagentRun(session: AgentSession, options: ObserveSubage
 		maxRuntimeMs: 0,
 		completionProbe: false,
 	});
-	emitSubagentStarted(options, agent, { id, detached: true, sessionFile, index: 0, createdAt });
+	emitSubagentStarted(options, agent, { id, detached: true, sessionFile, index: 0 });
 	monitor.setActiveSession(session);
 	const detach = monitor.attach(session);
 	return {
@@ -4297,15 +4294,13 @@ export function attachIrcWakeTurnMonitor(session: AgentSession, options: IrcWake
 		const turnStartTime = Date.now();
 		const relay = Promise.withResolvers<void>();
 		session.trackIrcReply(relay.promise);
-		const ref = AgentRegistry.global().get(id);
-		const createdAt = ref?.createdAt;
-		const sessionFile = ref?.sessionFile ?? options.sessionFile ?? undefined;
+		const sessionFile = AgentRegistry.global().get(id)?.sessionFile ?? options.sessionFile ?? undefined;
 		// The parent receives this turn's outcome through an owner-routed job:
 		// ordinary async-result delivery, and what its `wait` blocks on. A
 		// parent wake owns the whole turn; a mid-turn parent request owns it only
 		// after its steer is consumed. Otherwise only an accepted yield registers
 		// a job, before the ref goes idle.
-		const ownerId = ref?.parentId;
+		const ownerId = AgentRegistry.global().get(id)?.parentId;
 		const ownerWoken = wakeSources(records, id).some(source => source.from === ownerId);
 		// Cancelling the job cancels the turn it stands for.
 		const jobCancel = new AbortController();
@@ -4394,7 +4389,7 @@ export function attachIrcWakeTurnMonitor(session: AgentSession, options: IrcWake
 			onYieldAccepted: registerWakeJob,
 		});
 
-		const lifecycle = emitSubagentStarted(options, agent, { id, detached: true, sessionFile, index, createdAt });
+		const lifecycle = emitSubagentStarted(options, agent, { id, detached: true, sessionFile, index });
 
 		turnMonitor.setActiveSession(session);
 		const unsubscribeTurn = turnMonitor.attach(session);
@@ -4909,7 +4904,6 @@ async function driveFollowUpTurn(
 	resetYieldTurnState(session.getToolByName("yield"));
 	const ref = AgentRegistry.global().get(id);
 	const sessionFile = ref?.sessionFile ?? undefined;
-	const createdAt = ref?.createdAt;
 	const softRequestBudget = options.softRequestBudget ?? 0;
 	const softRequestBudgetNotice = options.softRequestBudgetNotice ?? softRequestBudget > 0;
 
@@ -4933,7 +4927,7 @@ async function driveFollowUpTurn(
 		completionProbe: options.completionProbe ?? false,
 	});
 
-	const lifecycle = emitSubagentStarted(options, agent, { id, detached: true, sessionFile, index, createdAt });
+	const lifecycle = emitSubagentStarted(options, agent, { id, detached: true, sessionFile, index });
 	let outcome: DriveOutcome | undefined;
 	let releaseIrcWakes: (() => void) | undefined;
 	try {
@@ -6451,7 +6445,6 @@ async function runSubprocessOnThisThread(options: ExecutorOptions): Promise<Sing
 			// Emit lifecycle start event
 			lifecycle = emitSubagentStarted(options, agent, {
 				id,
-				createdAt: runRef?.createdAt,
 				detached: options.detached,
 				sessionFile: subtaskSessionFile,
 				index,

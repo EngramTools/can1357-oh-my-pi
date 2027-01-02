@@ -9,6 +9,7 @@ import {
 	type RpcSessionChangeSession,
 } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-mode";
 import { RpcSubagentRegistry, readRpcSubagentTranscript } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-subagents";
+import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
 import type { RpcSubagentFrame, RpcSubagentSubscriptionLevel } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-types";
 import {
 	type SubagentEventPayload,
@@ -29,6 +30,7 @@ const registries: RpcSubagentRegistry[] = [];
 
 afterEach(() => {
 	for (const registry of registries.splice(0)) registry.dispose();
+	AgentRegistry.resetGlobalForTests();
 	for (const tempPath of tempPaths.splice(0)) removeSyncWithRetries(tempPath);
 });
 
@@ -96,13 +98,10 @@ describe("RPC subagent registry", () => {
 
 	test("emits progress frames after explicit progress subscription and snapshots tracked subagents", () => {
 		const { frames, registry, lifecycle, progress } = tracked("progress");
-		const createdAt = 1_700_000_000_000;
-		lifecycle({ parentToolCallId: "toolu_parent", createdAt });
-		expect(registry.getSubagents()[0].createdAt).toBe(createdAt);
+		lifecycle({ parentToolCallId: "toolu_parent" });
 		progress();
 		expect(frames.map(frame => frame.type)).toEqual(["subagent_lifecycle", "subagent_progress"]);
-		expect(frames[1]).toMatchObject({ payload: { compactionBoundaries: BOUNDARIES, createdAt } });
-		expect(registry.getSubagents()[0].createdAt).toBe(createdAt);
+		expect(frames[1]).toMatchObject({ payload: { compactionBoundaries: BOUNDARIES } });
 		// A later lifecycle frame carries no positions and must not drop the known ones.
 		lifecycle();
 		expect(registry.getSubagents()).toMatchObject([
@@ -114,12 +113,37 @@ describe("RPC subagent registry", () => {
 				sessionFile: SESSION_FILE,
 				parentToolCallId: "toolu_parent",
 				compactionBoundaries: BOUNDARIES,
-				createdAt,
 			},
 		]);
-		// A lost worker cannot supply its own timestamp on the terminal frame.
+	});
+
+	test("reports the agent's creation time until it ends, and a new one when its id is reused", () => {
+		const { frames, registry, lifecycle, progress } = tracked("progress");
+		const register = (createdAt: number) =>
+			AgentRegistry.global().register({
+				id: "SubagentA",
+				displayName: "SubagentA",
+				kind: "sub",
+				session: null,
+				createdAt,
+			});
+
+		register(1_000);
+		lifecycle();
+		progress();
+		expect(registry.getSubagents()[0]?.createdAt).toBe(1_000);
+		// A lost worker's agent can leave the registry before its terminal frame.
+		AgentRegistry.global().unregister("SubagentA");
 		lifecycle({ status: "failed" });
-		expect(frames.at(-1)).toMatchObject({ payload: { status: "failed", createdAt } });
+		expect(frames.at(-1)).toMatchObject({ payload: { status: "failed", createdAt: 1_000 } });
+
+		register(2_000);
+		lifecycle();
+		expect(registry.getSubagents()[0]?.createdAt).toBe(2_000);
+		// Started again without a terminal frame in between.
+		register(3_000);
+		lifecycle();
+		expect(frames.at(-1)).toMatchObject({ payload: { status: "started", createdAt: 3_000 } });
 	});
 
 	test.each<{ command: RpcSessionChangeCommand; session: Partial<RpcSessionChangeSession>; data: object }>([

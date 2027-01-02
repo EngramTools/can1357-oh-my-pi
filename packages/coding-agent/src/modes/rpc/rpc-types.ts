@@ -848,12 +848,12 @@ export interface RpcBtwRecordFrame {
 
 export interface RpcSubagentLifecycleFrame {
 	type: "subagent_lifecycle";
-	payload: SubagentLifecyclePayload;
+	payload: SubagentLifecyclePayload & Pick<RpcSubagentSnapshot, "createdAt">;
 }
 
 export interface RpcSubagentProgressFrame {
 	type: "subagent_progress";
-	payload: SubagentProgressPayload & Pick<RpcSubagentSnapshot, "createdAt">;
+	payload: SubagentProgressPayload;
 }
 
 export interface RpcSubagentEventFrame {

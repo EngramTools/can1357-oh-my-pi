@@ -5812,10 +5812,6 @@
 				},
 				"detached": {
 					"type": "boolean"
-				},
-				"createdAt": {
-					"type": "integer",
-					"description": "Original agent creation time in Unix milliseconds, shared by all turns."
 				}
 			},
 			"required": [

@@ -299,7 +299,7 @@ describe("runSubprocess soft request budget", () => {
 		// Resumable stop, not a terminal kill: the ref stays adopted and live.
 		expectAdoptedIdle(id, fake);
 		for (const frame of rpc.frames) {
-			if (frame.type !== "subagent_event") expect(frame.payload.createdAt).toBe(ORIGINAL_CREATED_AT);
+			if (frame.type === "subagent_lifecycle") expect(frame.payload.createdAt).toBe(ORIGINAL_CREATED_AT);
 		}
 
 		const expectRpcTurn = async (body: string, outcome: "woken" | "revived", advisedTurn: boolean) => {
@@ -315,7 +315,7 @@ describe("runSubprocess soft request budget", () => {
 			if (advisedTurn) expect(firstProgress?.payload.progress.requests).toBe(0);
 			expect(rpc.frames.at(-1)).toMatchObject({ type: "subagent_lifecycle", payload: { id, status: "completed" } });
 			for (const frame of rpc.frames) {
-				if (frame.type !== "subagent_event") expect(frame.payload.createdAt).toBe(ORIGINAL_CREATED_AT);
+				if (frame.type === "subagent_lifecycle") expect(frame.payload.createdAt).toBe(ORIGINAL_CREATED_AT);
 			}
 		};
 
