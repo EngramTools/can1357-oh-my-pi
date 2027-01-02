@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, setSystemTime, v
 import { AuthStorage, type FetchImpl } from "@oh-my-pi/pi-ai";
 import { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-registry";
 import { resolveConfigValue } from "@oh-my-pi/pi-coding-agent/config/resolve-config-value";
+import { resetSettingsForTest, Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import type { SearchParams } from "@oh-my-pi/pi-coding-agent/web/search/providers/base";
 import { ParallelProvider, searchParallel } from "@oh-my-pi/pi-coding-agent/web/search/providers/parallel";
 import { USER_AGENT } from "@oh-my-pi/pi-utils";
@@ -64,6 +65,21 @@ function restKey(key = "parallel-key"): AuthStorage {
 	} as unknown as AuthStorage;
 }
 
+/** One search through the provider, with `parallel.baseUrl` configured. */
+async function searchWithBaseUrl(baseUrl: string, authStorage: AuthStorage, fetch: FetchImpl) {
+	await Settings.init({ inMemory: true, overrides: { "parallel.baseUrl": baseUrl } });
+	return new ParallelProvider().search({
+		query: "session-aware search",
+		systemPrompt: "",
+		authStorage,
+		model: model!,
+		modelRegistry,
+		explicit: true,
+		sessionId: "stable-session-123",
+		fetch,
+	});
+}
+
 /** Credentials that would route a keyless search: a Parallel key, or a Stencil one (env or a Tern pane's account). */
 const CREDENTIAL_ENV = ["PARALLEL_API_KEY", "STENCIL_API_KEY", "TERN_PANE", "TERN_PANE_SOCKET"];
 const savedEnv = new Map(CREDENTIAL_ENV.map(name => [name, process.env[name]]));
@@ -76,6 +92,7 @@ afterEach(() => {
 		if (value === undefined) delete process.env[name];
 		else process.env[name] = value;
 	}
+	resetSettingsForTest();
 	setSystemTime();
 });
 
@@ -92,6 +109,16 @@ describe("Parallel REST", () => {
 			headers: { "x-api-key": "parallel-key" },
 		});
 		expect(new Headers(f.request().headers).has("parallel-beta")).toBe(false);
+	});
+
+	it.each([
+		["https://eu.parallel.ai", "https://eu.parallel.ai/v1/search"],
+		[" https://proxy.example/parallel/ ", "https://proxy.example/parallel/v1/search"],
+		["  ", endpoint],
+	])("sends a keyed search to the configured base URL %p", async (baseUrl, url) => {
+		const f = fixture();
+		await searchWithBaseUrl(baseUrl, restKey(), f.fetch);
+		expect(f.request()).toMatchObject({ url, headers: { "x-api-key": "parallel-key" } });
 	});
 
 	const policies = [
@@ -227,20 +254,10 @@ describe("Parallel through Stencil Cloud", () => {
 });
 
 describe("anonymous Parallel MCP", () => {
-	it("can join the auto chain and posts only search inputs, not session metadata", async () => {
-		const provider = new ParallelProvider();
+	it("can join the auto chain and posts only search inputs, not session metadata, whatever the base URL", async () => {
 		const f = fixture(rpc({ result: { structuredContent: payload } }));
-		expect(provider.isAvailable(anonymous)).toBe(true);
-		await provider.search({
-			query: "session-aware search",
-			systemPrompt: "",
-			authStorage: anonymous,
-			model,
-			modelRegistry,
-			explicit: true,
-			sessionId: "stable-session-123",
-			fetch: f.fetch,
-		});
+		expect(new ParallelProvider().isAvailable(anonymous)).toBe(true);
+		await searchWithBaseUrl("https://eu.parallel.ai", anonymous, f.fetch);
 		expect(f.request()).toEqual({
 			url: "https://mcp.parallel.ai/mcp",
 			headers: {

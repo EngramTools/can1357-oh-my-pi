@@ -2,18 +2,20 @@ import { type ApiKey, type AuthStorage, type FetchImpl, withAuth } from "@oh-my-
 import { STENCIL_SEARCH_URL_ENV, stencilCloudUrl } from "@oh-my-pi/pi-catalog/wire/stencil-cloud";
 import { CLIENT_IDENTITY, errorMessage, isRecord, logger, USER_AGENT } from "@oh-my-pi/pi-utils";
 import { STENCIL_CLIENT_HEADER, STENCIL_SESSION_HEADER } from "@oh-my-pi/pi-wire";
+import { settings } from "../../../config/settings";
 import { callMCP } from "../../../mcp/json-rpc";
 import { peekStencilAuth, StencilCredential } from "../../../stencil/credential";
 import type { SearchResponse } from "../types";
 import { SearchProviderError } from "../../../web/search/types";
 import {
-	PARALLEL_SEARCH_URL,
 	ParallelApiError,
 	type ParallelSearchResult,
+	parallelSearchUrl,
 	parseParallelErrorResponse,
 	parseParallelJsonResponse,
 	parseParallelSearchPayload,
 } from "../../parallel";
+import { cfgParallelBaseUrl } from "../../settings";
 import { formatQuery, parseSearchQuery, scopeConstraints, type StructuredQuery } from "../query";
 import { clampNumResults, recencyAfterDate } from "../utils";
 import type { SearchParams } from "./base";
@@ -266,6 +268,7 @@ async function searchWithAuthStorage(
 		fetch?: FetchImpl;
 		mcpQuery: string;
 		keylessAllowed?: boolean;
+		baseUrl?: string;
 	},
 	authStorage: AuthStorage,
 	sessionId?: string,
@@ -301,7 +304,7 @@ async function searchWithAuthStorage(
 	return withAuth(
 		keyOrResolver,
 		async key => {
-			const response = await (params.fetch ?? fetch)(PARALLEL_SEARCH_URL, {
+			const response = await (params.fetch ?? fetch)(parallelSearchUrl(params.baseUrl), {
 				method: "POST",
 				headers: {
 					Accept: "application/json",
@@ -333,6 +336,8 @@ export async function searchParallel(
 		fetch?: FetchImpl;
 		parsedQuery?: StructuredQuery;
 		keylessAllowed?: boolean;
+		/** API endpoint for a search on a Parallel key; the Stencil and keyless routes have their own. */
+		baseUrl?: string;
 	},
 	authStorage: AuthStorage,
 	sessionId?: string,
@@ -356,6 +361,7 @@ export async function searchParallel(
 				fetch: params.fetch,
 				mcpQuery,
 				keylessAllowed: params.keylessAllowed,
+				baseUrl: params.baseUrl,
 			},
 			authStorage,
 			sessionId,
@@ -413,6 +419,7 @@ export class ParallelProvider extends SearchProvider {
 				fetch: params.fetch,
 				parsedQuery: params.parsedQuery,
 				keylessAllowed: params.keylessAllowed,
+				baseUrl: cfgParallelBaseUrl.get(settings),
 			},
 			params.authStorage,
 			params.sessionId,

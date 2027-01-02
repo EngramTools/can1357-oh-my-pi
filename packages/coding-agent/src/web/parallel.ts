@@ -2,8 +2,12 @@ import { getEnvApiKey } from "@oh-my-pi/pi-ai";
 import type { AgentStorageApi } from "../session/agent-storage";
 import { findCredential } from "./search/providers/utils";
 
-const PARALLEL_API_URL = "https://api.parallel.ai";
-export const PARALLEL_SEARCH_URL = `${PARALLEL_API_URL}/v1/search`;
+const PARALLEL_DEFAULT_BASE_URL = "https://api.parallel.ai";
+
+/** Parallel's search endpoint under `baseUrl` (`parallel.baseUrl`), resolved as the native reader resolves its extract endpoint. */
+export function parallelSearchUrl(baseUrl?: string): string {
+	return `${(baseUrl?.trim() || PARALLEL_DEFAULT_BASE_URL).replace(/\/+$/, "")}/v1/search`;
+}
 
 export interface ParallelUsageItem {
 	name?: string;

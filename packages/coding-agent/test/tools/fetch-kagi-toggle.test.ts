@@ -168,15 +168,18 @@ describe("read tool URL handling", () => {
 		expect(requestedUrls).not.toContain("https://example.com/llms.md");
 	});
 
-	it("prefers Parallel output over local HTML when configured", async () => {
+	it.each([
+		[undefined, "https://api.parallel.ai/v1/extract"],
+		["https://eu.parallel.ai/", "https://eu.parallel.ai/v1/extract"],
+	])("prefers Parallel output over local HTML with base URL %p", async (baseUrl, endpoint) => {
 		const originalApiKey = process.env.PARALLEL_API_KEY;
 		process.env.PARALLEL_API_KEY = "test-parallel-key";
 		try {
-			const session = createSession({ "providers.fetch": "parallel" });
+			const session = createSession({ "providers.fetch": "parallel", "parallel.baseUrl": baseUrl });
 			const pageUrl = "https://example.com/parallel-page";
 			session.fetch = mockFetch(input => {
 				if (String(input) === pageUrl) return page(`<main>${"Local parallel-page prose. ".repeat(8)}</main>`);
-				if (String(input) !== "https://api.parallel.ai/v1/extract") return notFound();
+				if (String(input) !== endpoint) return notFound();
 				return Response.json({
 					extract_id: "extract-fetch-1",
 					results: [{ url: pageUrl, title: "Parallel Page", excerpts: ["Parallel-rendered content. ".repeat(8)] }],
