@@ -288,28 +288,27 @@ correlate it via `id`. Ordering across concurrent commands is not guaranteed
 
 #### Usage reports
 
-`get_usage_reports` returns the reports `/usage` shows, one per account, and an empty list when no provider reports limits (for example with a plain API key):
+`get_usage_reports` returns the limits `/usage` shows, one report per account, and an empty list when no provider reports limits (for example with a plain API key):
 
 ```json
 {
 	"provider": "anthropic",
 	"active": true,
 	"fetchedAt": 1798900000000,
+	"account": { "credentialId": 1, "email": "user@example.com", "plan": "Max 20x" },
 	"limits": [
 		{
 			"id": "anthropic:5h",
 			"label": "Claude 5 Hour",
-			"scope": { "provider": "anthropic", "windowId": "5h", "shared": true },
 			"window": { "id": "5h", "label": "5 Hour", "durationMs": 18000000, "resetsAt": 1798910000000 },
 			"amount": { "used": 42, "limit": 100, "usedFraction": 0.42, "unit": "percent" },
 			"status": "ok"
 		}
-	],
-	"metadata": { "email": "user@example.com" }
+	]
 }
 ```
 
-`active` marks the stored account this session last picked for the provider. It is `false` for every account until the session has picked one, which happens at its first request to that provider. If that account becomes unusable and an API key from the environment takes over, it can stay marked. `resetCredits` lists saved rate-limit resets and `credits` purchased credits, when the provider reports them. `metadata` can hold the account's email and ids, so keep it out of logs.
+`active` marks the stored account this session last picked for the provider. It is `false` for every account until the session has picked one, which happens at its first request to that provider. If that account becomes unusable and an API key from the environment takes over, it can stay marked. A stored API key is never marked while the environment has a key for the provider. `account` names the account with what the provider reports: `credentialId`, `email`, `accountId`, `orgName` and `plan`. Keep it out of logs. A limit blocked by a longer one that is used up, such as five hours within a spent week, reads `exhausted` until the longer one resets.
 
 Reports come from omp's usage cache. With `usage.refreshInterval` set to `off`, each call asks the providers instead, so request the reports when you show them rather than polling. The command never spends a saved reset or asks to. It runs concurrently like `bash`, so the server keeps reading other commands while it waits for a provider. Accounts of one provider can be asked one after another, up to 10 seconds each, so allow more than the usual 30 seconds; the bundled clients wait 75.
 

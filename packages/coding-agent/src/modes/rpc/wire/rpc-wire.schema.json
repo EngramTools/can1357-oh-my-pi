@@ -3996,58 +3996,6 @@
 			],
 			"description": "How much of a limit is used; providers fill in what they report."
 		},
-		"UsageScope": {
-			"type": "object",
-			"properties": {
-				"provider": {
-					"type": "string"
-				},
-				"accountId": {
-					"type": "string"
-				},
-				"projectId": {
-					"type": "string"
-				},
-				"orgId": {
-					"type": "string"
-				},
-				"modelId": {
-					"type": "string"
-				},
-				"tier": {
-					"type": "string"
-				},
-				"windowId": {
-					"type": "string"
-				},
-				"shared": {
-					"type": "boolean"
-				},
-				"sharedGroup": {
-					"type": "string"
-				}
-			},
-			"required": [
-				"provider"
-			],
-			"description": "What a usage limit applies to."
-		},
-		"UsageModelShare": {
-			"type": "object",
-			"properties": {
-				"modelId": {
-					"type": "string"
-				},
-				"usedPercentage": {
-					"type": "number"
-				}
-			},
-			"required": [
-				"modelId",
-				"usedPercentage"
-			],
-			"description": "A model's share of the usage so far; not a limit."
-		},
 		"UsageLimit": {
 			"type": "object",
 			"properties": {
@@ -4057,9 +4005,6 @@
 				"label": {
 					"type": "string"
 				},
-				"scope": {
-					"$ref": "#/$defs/UsageScope"
-				},
 				"amount": {
 					"$ref": "#/$defs/UsageAmount"
 				},
@@ -4068,170 +4013,36 @@
 				},
 				"status": {
 					"$ref": "#/$defs/UsageStatus"
-				},
-				"modelUsages": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/UsageModelShare"
-					}
-				},
-				"notes": {
-					"type": "array",
-					"items": {
-						"type": "string"
-					}
 				}
 			},
 			"required": [
 				"id",
 				"label",
-				"scope",
 				"amount"
 			],
 			"description": "One limit of an account, for a single window or quota."
 		},
-		"UsageResetCreditDetail": {
+		"UsageAccount": {
 			"type": "object",
 			"properties": {
-				"id": {
+				"credentialId": {
+					"type": "integer",
+					"description": "Id of the stored credential; tells apart accounts that report nothing else."
+				},
+				"email": {
 					"type": "string"
 				},
-				"title": {
+				"accountId": {
 					"type": "string"
 				},
-				"program": {
+				"orgName": {
 					"type": "string"
 				},
-				"remainingCount": {
-					"type": "number"
-				},
-				"usable": {
-					"type": "boolean"
-				},
-				"requiresLimit": {
-					"type": "boolean"
-				},
-				"clears": {
-					"type": "array",
-					"items": {
-						"type": "string"
-					},
-					"description": "Ids of the limits it resets."
-				},
-				"blocking": {
-					"type": "array",
-					"items": {
-						"type": "string"
-					},
-					"description": "Ids of the limits that prevent spending it now."
-				},
-				"usedFractions": {
-					"type": "object",
-					"properties": {},
-					"additionalProperties": {
-						"type": "number"
-					},
-					"description": "Used fraction of each limit it covers, by limit id."
-				},
-				"grantedAt": {
-					"type": "string"
-				},
-				"expiresAt": {
-					"type": "string"
-				},
-				"status": {
+				"plan": {
 					"type": "string"
 				}
 			},
-			"description": "One saved rate-limit reset."
-		},
-		"UsageResetCredits": {
-			"type": "object",
-			"properties": {
-				"availableCount": {
-					"type": "number",
-					"description": "Saved resets, including ones that cannot be spent now."
-				},
-				"redeemableCount": {
-					"type": "number",
-					"description": "Resets that can be spent now."
-				},
-				"nextCreditId": {
-					"type": "string"
-				},
-				"eligible": {
-					"type": "boolean"
-				},
-				"reason": {
-					"type": "string"
-				},
-				"cooldownUntil": {
-					"type": "string"
-				},
-				"credits": {
-					"type": "array",
-					"items": {
-						"$ref": "#/$defs/UsageResetCreditDetail"
-					}
-				}
-			},
-			"required": [
-				"availableCount"
-			],
-			"description": "Saved rate-limit resets of an account."
-		},
-		"UsageCreditFunding": {
-			"enum": [
-				"included",
-				"credits",
-				"blocked",
-				"unknown"
-			],
-			"type": "string",
-			"description": "What pays for the account's next request: the plan, purchased credits, or nothing because it is refused."
-		},
-		"UsageCredits": {
-			"type": "object",
-			"properties": {
-				"balance": {
-					"anyOf": [
-						{
-							"type": "string"
-						},
-						{
-							"type": "null"
-						}
-					],
-					"description": "Exact decimal balance; null when unknown."
-				},
-				"unit": {
-					"const": "credits"
-				},
-				"funding": {
-					"$ref": "#/$defs/UsageCreditFunding"
-				},
-				"hasCredits": {
-					"type": "boolean"
-				},
-				"unlimited": {
-					"type": "boolean"
-				},
-				"overageLimitReached": {
-					"type": "boolean"
-				},
-				"spendCapReached": {
-					"type": "boolean"
-				},
-				"includedUsageAllowed": {
-					"type": "boolean"
-				}
-			},
-			"required": [
-				"balance",
-				"unit",
-				"funding"
-			],
-			"description": "Purchased credits of an account."
+			"description": "What names an account; providers fill in what they report."
 		},
 		"UsageReport": {
 			"type": "object",
@@ -4247,35 +4058,21 @@
 					"type": "number",
 					"description": "Epoch milliseconds."
 				},
+				"account": {
+					"$ref": "#/$defs/UsageAccount"
+				},
 				"limits": {
 					"type": "array",
 					"items": {
 						"$ref": "#/$defs/UsageLimit"
 					}
-				},
-				"resetCredits": {
-					"$ref": "#/$defs/UsageResetCredits"
-				},
-				"credits": {
-					"$ref": "#/$defs/UsageCredits"
-				},
-				"notes": {
-					"type": "array",
-					"items": {
-						"type": "string"
-					}
-				},
-				"metadata": {
-					"type": "object",
-					"properties": {},
-					"additionalProperties": {},
-					"description": "Provider-specific attributes, such as the account's email or plan."
 				}
 			},
 			"required": [
 				"provider",
 				"active",
 				"fetchedAt",
+				"account",
 				"limits"
 			],
 			"description": "Usage limits of one account."

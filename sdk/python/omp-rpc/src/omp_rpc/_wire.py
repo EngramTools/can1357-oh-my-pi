@@ -152,12 +152,6 @@ _USAGE_STATUS_VALUES: Final[frozenset[str]] = frozenset({"ok", "warning", "exhau
 _decode_usage_status = cast("Decoder[UsageStatus]", literal(_USAGE_STATUS_VALUES))
 
 
-UsageCreditFunding: TypeAlias = Literal["included", "credits", "blocked", "unknown"]
-"""What pays for the account's next request: the plan, purchased credits, or nothing because it is refused."""
-_USAGE_CREDIT_FUNDING_VALUES: Final[frozenset[str]] = frozenset({"included", "credits", "blocked", "unknown"})
-_decode_usage_credit_funding = cast("Decoder[UsageCreditFunding]", literal(_USAGE_CREDIT_FUNDING_VALUES))
-
-
 ForgeItemFilter: TypeAlias = Literal["open", "all"]
 _FORGE_ITEM_FILTER_VALUES: Final[frozenset[str]] = frozenset({"open", "all"})
 _decode_forge_item_filter = cast("Decoder[ForgeItemFilter]", literal(_FORGE_ITEM_FILTER_VALUES))
@@ -1135,85 +1129,24 @@ class UsageAmount:
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
-class UsageScope:
-    """What a usage limit applies to."""
-    provider: str
-    account_id: str | None = None
-    project_id: str | None = None
-    org_id: str | None = None
-    model_id: str | None = None
-    tier: str | None = None
-    window_id: str | None = None
-    shared: bool | None = None
-    shared_group: str | None = None
-
-
-@dataclass(slots=True, frozen=True, kw_only=True)
-class UsageModelShare:
-    """A model's share of the usage so far; not a limit."""
-    model_id: str
-    used_percentage: float
-
-
-@dataclass(slots=True, frozen=True, kw_only=True)
 class UsageLimit:
     """One limit of an account, for a single window or quota."""
     id: str
     label: str
-    scope: UsageScope
     amount: UsageAmount
     window: UsageWindow | None = None
     status: UsageStatus | None = None
-    model_usages: tuple[UsageModelShare, ...] | None = None
-    notes: tuple[str, ...] | None = None
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
-class UsageResetCreditDetail:
-    """One saved rate-limit reset."""
-    id: str | None = None
-    title: str | None = None
-    program: str | None = None
-    remaining_count: float | None = None
-    usable: bool | None = None
-    requires_limit: bool | None = None
-    clears: tuple[str, ...] | None = None
-    """Ids of the limits it resets."""
-    blocking: tuple[str, ...] | None = None
-    """Ids of the limits that prevent spending it now."""
-    used_fractions: dict[str, float] | None = None
-    """Used fraction of each limit it covers, by limit id."""
-    granted_at: str | None = None
-    expires_at: str | None = None
-    status: str | None = None
-
-
-@dataclass(slots=True, frozen=True, kw_only=True)
-class UsageResetCredits:
-    """Saved rate-limit resets of an account."""
-    available_count: float
-    """Saved resets, including ones that cannot be spent now."""
-    redeemable_count: float | None = None
-    """Resets that can be spent now."""
-    next_credit_id: str | None = None
-    eligible: bool | None = None
-    reason: str | None = None
-    cooldown_until: str | None = None
-    credits: tuple[UsageResetCreditDetail, ...] | None = None
-
-
-@dataclass(slots=True, frozen=True, kw_only=True)
-class UsageCredits:
-    """Purchased credits of an account."""
-    balance: str | None
-    """Exact decimal balance; null when unknown."""
-    unit: Literal["credits"] = "credits"
-    funding: UsageCreditFunding
-    has_credits: bool | None = None
-    unlimited: bool | None = None
-    overage_limit_reached: bool | None = None
-    spend_cap_reached: bool | None = None
-    included_usage_allowed: bool | None = None
+class UsageAccount:
+    """What names an account; providers fill in what they report."""
+    credential_id: int | None = None
+    """Id of the stored credential; tells apart accounts that report nothing else."""
+    email: str | None = None
+    account_id: str | None = None
+    org_name: str | None = None
+    plan: str | None = None
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -1224,12 +1157,8 @@ class UsageReport:
     """Whether this is the stored account the session last picked for the provider; false for every account until it has picked one."""
     fetched_at: float
     """Epoch milliseconds."""
+    account: UsageAccount
     limits: tuple[UsageLimit, ...]
-    reset_credits: UsageResetCredits | None = None
-    credits: UsageCredits | None = None
-    notes: tuple[str, ...] | None = None
-    metadata: JsonObject | None = None
-    """Provider-specific attributes, such as the account's email or plan."""
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -3013,85 +2942,25 @@ def parse_usage_amount(value: object, path: str = "UsageAmount") -> UsageAmount:
     )
 
 
-def parse_usage_scope(value: object, path: str = "UsageScope") -> UsageScope:
-    payload = expect_object(value, path)
-    return UsageScope(
-        provider=required(payload, "provider", decode_str, path),
-        account_id=optional(payload, "accountId", decode_str, path),
-        project_id=optional(payload, "projectId", decode_str, path),
-        org_id=optional(payload, "orgId", decode_str, path),
-        model_id=optional(payload, "modelId", decode_str, path),
-        tier=optional(payload, "tier", decode_str, path),
-        window_id=optional(payload, "windowId", decode_str, path),
-        shared=optional(payload, "shared", decode_bool, path),
-        shared_group=optional(payload, "sharedGroup", decode_str, path),
-    )
-
-
-def parse_usage_model_share(value: object, path: str = "UsageModelShare") -> UsageModelShare:
-    payload = expect_object(value, path)
-    return UsageModelShare(
-        model_id=required(payload, "modelId", decode_str, path),
-        used_percentage=required(payload, "usedPercentage", decode_float, path),
-    )
-
-
 def parse_usage_limit(value: object, path: str = "UsageLimit") -> UsageLimit:
     payload = expect_object(value, path)
     return UsageLimit(
         id=required(payload, "id", decode_str, path),
         label=required(payload, "label", decode_str, path),
-        scope=required(payload, "scope", parse_usage_scope, path),
         amount=required(payload, "amount", parse_usage_amount, path),
         window=optional(payload, "window", parse_usage_window, path),
         status=optional(payload, "status", _decode_usage_status, path),
-        model_usages=optional(payload, "modelUsages", array(parse_usage_model_share), path),
-        notes=optional(payload, "notes", array(decode_str), path),
     )
 
 
-def parse_usage_reset_credit_detail(value: object, path: str = "UsageResetCreditDetail") -> UsageResetCreditDetail:
+def parse_usage_account(value: object, path: str = "UsageAccount") -> UsageAccount:
     payload = expect_object(value, path)
-    return UsageResetCreditDetail(
-        id=optional(payload, "id", decode_str, path),
-        title=optional(payload, "title", decode_str, path),
-        program=optional(payload, "program", decode_str, path),
-        remaining_count=optional(payload, "remainingCount", decode_float, path),
-        usable=optional(payload, "usable", decode_bool, path),
-        requires_limit=optional(payload, "requiresLimit", decode_bool, path),
-        clears=optional(payload, "clears", array(decode_str), path),
-        blocking=optional(payload, "blocking", array(decode_str), path),
-        used_fractions=optional(payload, "usedFractions", record(decode_float), path),
-        granted_at=optional(payload, "grantedAt", decode_str, path),
-        expires_at=optional(payload, "expiresAt", decode_str, path),
-        status=optional(payload, "status", decode_str, path),
-    )
-
-
-def parse_usage_reset_credits(value: object, path: str = "UsageResetCredits") -> UsageResetCredits:
-    payload = expect_object(value, path)
-    return UsageResetCredits(
-        available_count=required(payload, "availableCount", decode_float, path),
-        redeemable_count=optional(payload, "redeemableCount", decode_float, path),
-        next_credit_id=optional(payload, "nextCreditId", decode_str, path),
-        eligible=optional(payload, "eligible", decode_bool, path),
-        reason=optional(payload, "reason", decode_str, path),
-        cooldown_until=optional(payload, "cooldownUntil", decode_str, path),
-        credits=optional(payload, "credits", array(parse_usage_reset_credit_detail), path),
-    )
-
-
-def parse_usage_credits(value: object, path: str = "UsageCredits") -> UsageCredits:
-    payload = expect_object(value, path)
-    required(payload, "unit", cast('Decoder[Literal["credits"]]', literal(frozenset({"credits"}))), path)
-    return UsageCredits(
-        balance=required(payload, "balance", nullable(decode_str), path),
-        funding=required(payload, "funding", _decode_usage_credit_funding, path),
-        has_credits=optional(payload, "hasCredits", decode_bool, path),
-        unlimited=optional(payload, "unlimited", decode_bool, path),
-        overage_limit_reached=optional(payload, "overageLimitReached", decode_bool, path),
-        spend_cap_reached=optional(payload, "spendCapReached", decode_bool, path),
-        included_usage_allowed=optional(payload, "includedUsageAllowed", decode_bool, path),
+    return UsageAccount(
+        credential_id=optional(payload, "credentialId", decode_int, path),
+        email=optional(payload, "email", decode_str, path),
+        account_id=optional(payload, "accountId", decode_str, path),
+        org_name=optional(payload, "orgName", decode_str, path),
+        plan=optional(payload, "plan", decode_str, path),
     )
 
 
@@ -3101,11 +2970,8 @@ def parse_usage_report(value: object, path: str = "UsageReport") -> UsageReport:
         provider=required(payload, "provider", decode_str, path),
         active=required(payload, "active", decode_bool, path),
         fetched_at=required(payload, "fetchedAt", decode_float, path),
+        account=required(payload, "account", parse_usage_account, path),
         limits=required(payload, "limits", array(parse_usage_limit), path),
-        reset_credits=optional(payload, "resetCredits", parse_usage_reset_credits, path),
-        credits=optional(payload, "credits", parse_usage_credits, path),
-        notes=optional(payload, "notes", array(decode_str), path),
-        metadata=optional(payload, "metadata", decode_json_object, path),
     )
 
 
@@ -5407,19 +5273,14 @@ __all__ = [
     "TurnEndEvent",
     "TurnStartEvent",
     "Usage",
+    "UsageAccount",
     "UsageAmount",
     "UsageCost",
-    "UsageCreditFunding",
-    "UsageCredits",
     "UsageLimit",
     "UsageLimitLowPriority",
     "UsageLimitState",
     "UsageLimitWrapUp",
-    "UsageModelShare",
     "UsageReport",
-    "UsageResetCreditDetail",
-    "UsageResetCredits",
-    "UsageScope",
     "UsageStatus",
     "UsageWindow",
     "UserContent",
@@ -5621,18 +5482,14 @@ __all__ = [
     "parse_turn_end_event",
     "parse_turn_start_event",
     "parse_usage",
+    "parse_usage_account",
     "parse_usage_amount",
     "parse_usage_cost",
-    "parse_usage_credits",
     "parse_usage_limit",
     "parse_usage_limit_low_priority",
     "parse_usage_limit_state",
     "parse_usage_limit_wrap_up",
-    "parse_usage_model_share",
     "parse_usage_report",
-    "parse_usage_reset_credit_detail",
-    "parse_usage_reset_credits",
-    "parse_usage_scope",
     "parse_usage_window",
     "parse_user_content",
     "parse_user_message",

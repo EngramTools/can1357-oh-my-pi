@@ -719,7 +719,7 @@ describe("Claude saved-reset trigger integration", () => {
 		it("spends nothing when an RPC client reads the same usage", async () => {
 			const { session, coordinator, targets, sweep, listCalls } = heartbeat(claudeStatus(false));
 
-			expect(await readRpcUsageReports(session)).toMatchObject([{ resetCredits: { redeemableCount: 1 } }]);
+			expect(await readRpcUsageReports(session)).toMatchObject([{ account: { email: EMAIL } }]);
 			await coordinator.sweepPromise;
 			expect(targets).toEqual([]);
 			expect(listCalls()).toBe(0);

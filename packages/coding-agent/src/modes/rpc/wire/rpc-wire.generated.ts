@@ -904,83 +904,23 @@ export interface UsageAmount {
 	remainingFraction?: number;
 }
 
-/** What a usage limit applies to. */
-export interface UsageScope {
-	provider: string;
-	accountId?: string;
-	projectId?: string;
-	orgId?: string;
-	modelId?: string;
-	tier?: string;
-	windowId?: string;
-	shared?: boolean;
-	sharedGroup?: string;
-}
-
-/** A model's share of the usage so far; not a limit. */
-export interface UsageModelShare {
-	modelId: string;
-	usedPercentage: number;
-}
-
 /** One limit of an account, for a single window or quota. */
 export interface UsageLimit {
 	id: string;
 	label: string;
-	scope: UsageScope;
 	amount: UsageAmount;
 	window?: UsageWindow;
 	status?: UsageStatus;
-	modelUsages?: UsageModelShare[];
-	notes?: string[];
 }
 
-/** One saved rate-limit reset. */
-export interface UsageResetCreditDetail {
-	id?: string;
-	title?: string;
-	program?: string;
-	remainingCount?: number;
-	usable?: boolean;
-	requiresLimit?: boolean;
-	/** Ids of the limits it resets. */
-	clears?: string[];
-	/** Ids of the limits that prevent spending it now. */
-	blocking?: string[];
-	/** Used fraction of each limit it covers, by limit id. */
-	usedFractions?: Record<string, number>;
-	grantedAt?: string;
-	expiresAt?: string;
-	status?: string;
-}
-
-/** Saved rate-limit resets of an account. */
-export interface UsageResetCredits {
-	/** Saved resets, including ones that cannot be spent now. */
-	availableCount: number;
-	/** Resets that can be spent now. */
-	redeemableCount?: number;
-	nextCreditId?: string;
-	eligible?: boolean;
-	reason?: string;
-	cooldownUntil?: string;
-	credits?: UsageResetCreditDetail[];
-}
-
-/** What pays for the account's next request: the plan, purchased credits, or nothing because it is refused. */
-export type UsageCreditFunding = "included" | "credits" | "blocked" | "unknown";
-
-/** Purchased credits of an account. */
-export interface UsageCredits {
-	/** Exact decimal balance; null when unknown. */
-	balance: string | null;
-	unit: "credits";
-	funding: UsageCreditFunding;
-	hasCredits?: boolean;
-	unlimited?: boolean;
-	overageLimitReached?: boolean;
-	spendCapReached?: boolean;
-	includedUsageAllowed?: boolean;
+/** What names an account; providers fill in what they report. */
+export interface UsageAccount {
+	/** Id of the stored credential; tells apart accounts that report nothing else. */
+	credentialId?: number;
+	email?: string;
+	accountId?: string;
+	orgName?: string;
+	plan?: string;
 }
 
 /** Usage limits of one account. */
@@ -990,12 +930,8 @@ export interface UsageReport {
 	active: boolean;
 	/** Epoch milliseconds. */
 	fetchedAt: number;
+	account: UsageAccount;
 	limits: UsageLimit[];
-	resetCredits?: UsageResetCredits;
-	credits?: UsageCredits;
-	notes?: string[];
-	/** Provider-specific attributes, such as the account's email or plan. */
-	metadata?: Record<string, unknown>;
 }
 
 export type ForgeItemFilter = "open" | "all";
