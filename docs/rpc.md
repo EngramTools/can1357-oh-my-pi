@@ -1316,6 +1316,10 @@ Subagent forwarding defaults to `"off"`. `set_subagent_subscription` selects:
 until its session reports.
 
 `get_subagents` returns the registry snapshot sorted by subagent index and id.
+Each snapshot and `subagent_lifecycle` payload includes `createdAt` when known,
+in Unix milliseconds. Unlike `lastUpdate`, it stays the same across progress
+updates, follow-ups and restarts.
+
 `get_subagent_messages` selects a transcript by `subagentId` or a registered
 `sessionFile` (`subagentId` takes precedence); arbitrary file paths are rejected.
 `fromByte` supports incremental reads, defaults to zero, and is clamped to a

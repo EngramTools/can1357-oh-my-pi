@@ -5375,6 +5375,12 @@ export class SessionManager {
 		return this.#header;
 	}
 
+	/** Creation time from the transcript header, in Unix milliseconds: what a restarted host recovers for a subagent. */
+	get createdAt(): number | undefined {
+		const createdAt = Date.parse(this.#header.timestamp);
+		return Number.isFinite(createdAt) ? createdAt : undefined;
+	}
+
 	static getInheritedProviderPromptCacheKey(header: SessionHeader | undefined): string | undefined {
 		return header?.taskPromptCacheKey !== undefined ? undefined : (header?.providerPromptCacheKey ?? header?.id);
 	}

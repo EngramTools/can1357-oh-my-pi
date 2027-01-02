@@ -4471,6 +4471,10 @@
 				},
 				"parentToolCallId": {
 					"type": "string"
+				},
+				"createdAt": {
+					"type": "integer",
+					"description": "Original agent creation time in Unix milliseconds, shared by all turns."
 				}
 			},
 			"required": [
@@ -5910,6 +5914,10 @@
 				"detached": {
 					"type": "boolean",
 					"description": "The subagent runs as a detached background job."
+				},
+				"createdAt": {
+					"type": "integer",
+					"description": "Original agent creation time in Unix milliseconds, shared by all turns."
 				}
 			},
 			"required": [
