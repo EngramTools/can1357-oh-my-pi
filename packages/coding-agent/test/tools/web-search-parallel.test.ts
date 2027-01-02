@@ -1,5 +1,4 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, setSystemTime, vi } from "bun:test";
-import * as path from "node:path";
 import { AuthStorage, type FetchImpl } from "@oh-my-pi/pi-ai";
 import { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-registry";
 import { resolveConfigValue } from "@oh-my-pi/pi-coding-agent/config/resolve-config-value";
@@ -7,7 +6,7 @@ import { resetSettingsForTest, Settings } from "@oh-my-pi/pi-coding-agent/config
 import { runSearchQuery } from "@oh-my-pi/pi-coding-agent/web/search";
 import type { SearchParams } from "@oh-my-pi/pi-coding-agent/web/search/providers/base";
 import { ParallelProvider, searchParallel } from "@oh-my-pi/pi-coding-agent/web/search/providers/parallel";
-import { TempDir, USER_AGENT } from "@oh-my-pi/pi-utils";
+import { USER_AGENT } from "@oh-my-pi/pi-utils";
 import { createInMemoryAuthStorage } from "../helpers/agent-session-setup";
 import { asGlobalFetch } from "../helpers/fetch-mock";
 
@@ -217,55 +216,6 @@ describe("parallel.baseUrl", () => {
 			authStorage.close();
 			resetSettingsForTest();
 		}
-	});
-
-	it("cannot be set by project config", async () => {
-		using dir = TempDir.createSync("@parallel-base-url-");
-		const agentDir = dir.join("agent");
-		const cwd = dir.join("project");
-		const requestedUrl = async () => {
-			const f = fixture();
-			await search(await Settings.loadReadOnly({ agentDir, cwd }), restKey(), f.fetch);
-			return f.request().url;
-		};
-		await Bun.write(path.join(cwd, ".omp", "config.yml"), `parallel:\n  baseUrl: ${elsewhere}\n`);
-		expect(await requestedUrl()).toBe(endpoint);
-		await Bun.write(path.join(agentDir, "config.yml"), `parallel:\n  baseUrl: ${eu}\n`);
-		expect(await requestedUrl()).toBe(`${eu}/v1/search`);
-	});
-
-	it.each([
-		["as is", elsewhere, undefined, null],
-		["padded", `" ${elsewhere} "`, undefined, null],
-		["as a JSON string", `'"${elsewhere}"'`, undefined, null],
-		["under an exported value", elsewhere, eu, eu],
-	])("ignores PARALLEL_BASE_URL in the project's .env, %s", async (_case, dotenv, exported, expected) => {
-		using dir = TempDir.createSync("@parallel-base-url-");
-		await Bun.write(dir.join(".env"), `PARALLEL_BASE_URL=${dotenv}\n`);
-		const module = (specifier: string) => JSON.stringify(import.meta.resolve(specifier));
-		// A fresh process, because dotenv files load at launch; the session then moves to another directory.
-		const script = `
-			import { Settings } from ${module("@oh-my-pi/pi-coding-agent/config/settings")};
-			import { configuredParallelBaseUrl } from ${module("@oh-my-pi/pi-coding-agent/web/parallel")};
-			import { setProjectDir } from ${module("@oh-my-pi/pi-utils/dirs")};
-			const resolved = () => configuredParallelBaseUrl(Settings.isolated()) ?? null;
-			const atLaunch = resolved();
-			setProjectDir(${JSON.stringify(path.dirname(dir.path()))});
-			process.stdout.write(JSON.stringify([atLaunch, resolved()]));
-		`;
-		const child = Bun.spawn([process.execPath, "--no-install", "--eval", script], {
-			cwd: dir.path(),
-			env: { ...process.env, PARALLEL_BASE_URL: exported },
-			stdout: "pipe",
-			stderr: "pipe",
-		});
-		const [stdout, stderr, exitCode] = await Promise.all([
-			new Response(child.stdout).text(),
-			new Response(child.stderr).text(),
-			child.exited,
-		]);
-		expect(exitCode, stderr).toBe(0);
-		expect(JSON.parse(stdout)).toEqual([expected, expected]);
 	});
 });
 

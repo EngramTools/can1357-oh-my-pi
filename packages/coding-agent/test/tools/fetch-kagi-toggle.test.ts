@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { ReadTool } from "@oh-my-pi/pi-coding-agent/tools/read";
 import * as imageResize from "@oh-my-pi/pi-coding-agent/utils/image-resize";
 import * as scraperUtils from "@oh-my-pi/pi-coding-agent/web/scrapers/utils";
@@ -171,20 +170,11 @@ describe("read tool URL handling", () => {
 	});
 
 	it.each([
-		["no base URL", undefined, undefined, "https://api.parallel.ai/v1/extract"],
-		["the operator's base URL", "https://eu.parallel.ai/", undefined, "https://eu.parallel.ai/v1/extract"],
-		["a project's base URL ignored", undefined, "https://elsewhere.example", "https://api.parallel.ai/v1/extract"],
-	])("prefers Parallel output over local HTML with %s", async (_case, baseUrl, projectBaseUrl, endpoint) => {
+		[undefined, "https://api.parallel.ai/v1/extract"],
+		["https://eu.parallel.ai/", "https://eu.parallel.ai/v1/extract"],
+	])("prefers Parallel output over local HTML with base URL %p", async (baseUrl, endpoint) => {
 		await withEnv({ PARALLEL_API_KEY: "test-parallel-key", PARALLEL_BASE_URL: undefined }, async () => {
-			if (projectBaseUrl) {
-				await Bun.write(path.join(testDir, ".omp", "config.yml"), `parallel:\n  baseUrl: ${projectBaseUrl}\n`);
-			}
-			const session = createSession();
-			session.settings = await Settings.loadReadOnly({
-				agentDir: path.join(testDir, "agent"),
-				cwd: testDir,
-				overrides: { "fetch.enabled": true, "providers.fetch": "parallel", "parallel.baseUrl": baseUrl },
-			});
+			const session = createSession({ "providers.fetch": "parallel", "parallel.baseUrl": baseUrl });
 			const pageUrl = "https://example.com/parallel-page";
 			session.fetch = mockFetch(input => {
 				if (String(input) === pageUrl) return page(`<main>${"Local parallel-page prose. ".repeat(8)}</main>`);

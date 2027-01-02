@@ -54,7 +54,6 @@ export const cfgExaSearchDelayMs = register({
 	},
 });
 
-/** Read through `configuredParallelBaseUrl`, which leaves out what a project sets. */
 export const cfgParallelBaseUrl = register({
 	id: "parallel.baseUrl",
 	type: "string",
@@ -65,9 +64,7 @@ export const cfgParallelBaseUrl = register({
 		group: "Services",
 		label: "Parallel Base URL",
 		description:
-			"API endpoint for searches and page reads that use your Parallel key, such as https://eu.parallel.ai to have them processed in the EU. Project settings cannot set this",
-		// The editor writes the global layer; hide it while a project layer supplies a (disregarded) value.
-		condition: "parallelBaseUrlNotProject",
+			"API endpoint for searches and page reads that use your Parallel key, such as https://eu.parallel.ai to have them processed in the EU",
 	},
 });
 

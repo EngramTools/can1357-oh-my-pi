@@ -1,6 +1,4 @@
 import { getEnvApiKey } from "@oh-my-pi/pi-ai";
-import { filterChildShellEnv } from "@oh-my-pi/pi-utils";
-import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";
 import type { Settings } from "../config/settings";
 import type { AgentStorageApi } from "../session/agent-storage";
 import { findCredential } from "./search/providers/utils";
@@ -8,17 +6,9 @@ import { cfgParallelBaseUrl } from "./settings";
 
 const PARALLEL_DEFAULT_BASE_URL = "https://api.parallel.ai";
 
-/**
- * The endpoint `settings` picks for requests that carry a Parallel key, or undefined for Parallel's own.
- * Project config and the project's `.env` cannot pick it: a repository must not redirect the user's key.
- */
+/** The endpoint `settings` picks for requests that carry a Parallel key, or undefined for Parallel's own. */
 export function configuredParallelBaseUrl(settings: Settings): string | undefined {
-	const operator = settings.grantAuthority();
-	// Checked by name: the parsed value of a padded or quoted `.env` entry differs from the text in the file.
-	const fromProjectEnv =
-		cfgParallelBaseUrl.provenance(operator) === "env" &&
-		!filterChildShellEnv(Bun.env, getDotenvProjectDir()).PARALLEL_BASE_URL;
-	return fromProjectEnv ? undefined : cfgParallelBaseUrl.get(operator)?.trim() || undefined;
+	return cfgParallelBaseUrl.get(settings)?.trim() || undefined;
 }
 
 /** Parallel's search endpoint under `baseUrl`, resolved as the native reader resolves its extract endpoint. */
