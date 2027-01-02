@@ -6,7 +6,7 @@
  * call, or a way to hide its reply, that it only has to repeat. So on the wire
  * copy of a request each such opener, as the scanners declare them
  * (`DialectDefinition.markup` and siblings), gets a zero-width space, as does
- * what a DeepSeek prompt is delimited by (`DEEPSEEK_PROMPT_MARKUP`), and one
+ * what a host's chat template delimits a prompt with (`PROMPT_MARKUP`), and one
  * is taken back out of what the model copies into call arguments and visible
  * text. Stored history is never touched.
  *
@@ -29,6 +29,7 @@ import {
 } from "../dialect/deepseek";
 import { getDialectDefinition } from "../dialect/factory";
 import type { MarkupOpener } from "../dialect/markup";
+import { PROMPT_MARKUP } from "../dialect/prompt-markup";
 import { QWEN_XML_MARKUP } from "../dialect/qwen-xml";
 import { THINKING_MARKUP } from "../dialect/thinking";
 import { reachesOfficialEndpoint } from "../providers/anthropic-state";
@@ -142,16 +143,17 @@ function defusersFor(
 	// Defused as on a request that lets text calls run: the stricter spelling costs nothing when they do not.
 	const grammar = model && replyCallGrammar(model, true);
 	const pattern = grammar?.pattern;
-	const reasoning = model !== undefined && !reachesOfficialEndpoint(model);
+	// Any other host may heal reasoning tags out of the reply, and renders the request with a chat template.
+	const templated = model !== undefined && !reachesOfficialEndpoint(model);
 	const encoder = model !== undefined && readsEncoderTokens(model);
-	if (!dialect && !pattern && !reasoning && !encoder && !editPayload) return undefined;
-	const key = `${dialect ?? ""}/${pattern ?? ""}/${grammar?.runs === true}/${reasoning}/${encoder}/${editPayload}`;
+	if (!dialect && !pattern && !templated && !encoder && !editPayload) return undefined;
+	const key = `${dialect ?? ""}/${pattern ?? ""}/${grammar?.runs === true}/${templated}/${encoder}/${editPayload}`;
 	let defusers = DEFUSERS.get(key);
 	if (!defusers) {
 		const markup = [
 			...(dialect ? getDialectDefinition(dialect).markup : []),
 			...(pattern ? patternMarkup(pattern) : []),
-			...(reasoning ? THINKING_MARKUP : []),
+			...(templated ? [...THINKING_MARKUP, ...PROMPT_MARKUP] : []),
 			...(encoder ? DEEPSEEK_PROMPT_MARKUP : []),
 		];
 		const callsAreText = dialect !== undefined || grammar?.runs === true;
