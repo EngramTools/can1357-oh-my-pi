@@ -10164,7 +10164,7 @@ func (c Commands) GetContextBreakdown(ctx context.Context) (ContextCategoryBreak
 // GetUsageReports sends "get_usage_reports": Provider usage limits of every account, as `/usage` shows them; empty when no provider reports any. Answers from omp's usage cache while `usage.refreshInterval` polls, and asks the providers each time when it is `off`, so request it when it is shown. Runs in the background and never spends a saved reset.
 func (c Commands) GetUsageReports(ctx context.Context) ([]UsageReport, error) {
 	var out GetUsageReportsResult
-	err := c.call(ctx, "get_usage_reports", nil, 0, &out)
+	err := c.call(ctx, "get_usage_reports", nil, 75*time.Second, &out)
 	return out.Reports, err
 }
 

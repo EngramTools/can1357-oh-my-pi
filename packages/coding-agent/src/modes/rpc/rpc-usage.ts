@@ -4,7 +4,11 @@
 import type { UsageReport } from "@oh-my-pi/pi-ai";
 import type { AgentSession } from "../../session/agent-session";
 import { collapseSharedUsageReports } from "../../session/usage-display";
-import { reportMatchesActiveAccount, sessionActiveAccount } from "../../slash-commands/helpers/active-oauth-account";
+import {
+	limitMatchesActiveAccount,
+	reportMatchesActiveAccount,
+	sessionActiveAccount,
+} from "../../slash-commands/helpers/active-oauth-account";
 import { requestUsageReports } from "../../slash-commands/helpers/usage-report";
 
 /** One account's usage report, without the provider's raw payload. */
@@ -36,6 +40,11 @@ export async function readRpcUsageReports(
 			authStorage.oauth.accounts(report.provider, sessionId).some(account => account.active) ||
 			authStorage.sessions.sticky?.(report.provider, sessionId) !== undefined;
 		const account = picked ? sessionActiveAccount(authStorage, report.provider, sessionId) : undefined;
-		return { ...report, active: reportMatchesActiveAccount(report, account) };
+		// A report can carry only saved resets or notes, leaving no limit to match.
+		const active =
+			report.limits.length > 0
+				? reportMatchesActiveAccount(report, account)
+				: limitMatchesActiveAccount(report, undefined, account);
+		return { ...report, active };
 	});
 }

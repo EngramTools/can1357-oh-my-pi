@@ -103,12 +103,12 @@ export function formatActiveAccountLabel(identity: OAuthAccountIdentity | undefi
 }
 
 /**
- * True when a usage column belongs to the active account. OAuth uses shared report attribution;
+ * True when a usage column, or the whole report without `limit`, belongs to the active account. OAuth uses shared report attribution;
  * pinned API keys require a durable row ID, including IDs carried by merged same-account reports.
  */
 export function limitMatchesActiveAccount(
 	report: UsageReport,
-	limit: UsageLimit,
+	limit: UsageLimit | undefined,
 	identity: ActiveAccountIdentity | undefined,
 ): boolean {
 	if (!identity) return false;

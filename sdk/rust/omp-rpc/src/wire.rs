@@ -8428,7 +8428,7 @@ pub struct GetUsageReportsCommand {}
 
 impl Command for GetUsageReportsCommand {
 	const NAME: &'static str = "get_usage_reports";
-	const TIMEOUT_MS: Option<u64> = None;
+	const TIMEOUT_MS: Option<u64> = Some(75000);
 	type Output = Vec<UsageReport>;
 
 	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {

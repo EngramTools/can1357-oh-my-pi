@@ -335,6 +335,7 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 		doc: "Provider usage limits of every account, as `/usage` shows them; empty when no provider reports any. Answers from omp's usage cache while `usage.refreshInterval` polls, and asks the providers each time when it is `off`, so request it when it is shown. Runs in the background and never spends a saved reset.",
 		result: { reports: "UsageReport[]" },
 		unwrap: "reports",
+		timeoutMs: 75_000,
 	},
 	{
 		name: "get_forge_items",

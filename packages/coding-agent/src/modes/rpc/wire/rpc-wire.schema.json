@@ -656,7 +656,7 @@
 				"result": "GetUsageReportsResult",
 				"nullable": false,
 				"unwrap": "reports",
-				"timeoutMs": null,
+				"timeoutMs": 75000,
 				"completion": null,
 				"clientOmit": []
 			},

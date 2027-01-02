@@ -80,6 +80,30 @@ describe("RPC get_usage_reports", () => {
 		]);
 	});
 
+	test("marks the picked account in reports without limits, for logins and stored API keys", async () => {
+		await authStorage.credentials.set("ollama-cloud", [
+			{ type: "api_key", key: "key-first" },
+			{ type: "api_key", key: "key-second" },
+		]);
+		const keyIds = authStorage.credentials.list("ollama-cloud").map(row => row.id);
+		const login = authStorage.oauth.accounts("anthropic").find(account => account.email === "second@example.com");
+		authStorage.sessions.pin("anthropic", "session", login!.credentialId);
+		vi.spyOn(authStorage.sessions, "sticky").mockImplementation(provider =>
+			provider === "ollama-cloud" ? { type: "api_key", index: 1, credentialId: keyIds[1]! } : undefined,
+		);
+		vi.spyOn(authStorage.usage, "reports").mockResolvedValue([
+			...ACCOUNTS.map(identity => ({ ...report(identity), limits: [], resetCredits: { availableCount: 1 } })),
+			...keyIds.map(credentialId => ({
+				provider: "ollama-cloud",
+				fetchedAt: 1,
+				limits: [],
+				metadata: { credentialId },
+			})),
+		]);
+
+		expect((await read()).map(entry => entry.active)).toEqual([false, true, false, true]);
+	});
+
 	test("leaves the provider's raw payload out, and is empty when nothing reports usage", async () => {
 		const reports = vi.spyOn(authStorage.usage, "reports").mockResolvedValue([report(ACCOUNTS[0]!)]);
 		const [entry] = await read();

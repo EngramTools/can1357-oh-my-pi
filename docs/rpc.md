@@ -311,7 +311,7 @@ correlate it via `id`. Ordering across concurrent commands is not guaranteed
 
 `active` marks the stored account this session last picked for the provider. It is `false` for every account until the session has picked one, which happens at its first request to that provider. If that account becomes unusable and an API key from the environment takes over, it can stay marked. `resetCredits` lists saved rate-limit resets and `credits` purchased credits, when the provider reports them. `metadata` can hold the account's email and ids, so keep it out of logs.
 
-Reports come from omp's usage cache. With `usage.refreshInterval` set to `off`, each call asks the providers instead, so request the reports when you show them rather than polling. The command never spends a saved reset or asks to. It runs concurrently like `bash`, so the server keeps reading other commands while it waits for a provider.
+Reports come from omp's usage cache. With `usage.refreshInterval` set to `off`, each call asks the providers instead, so request the reports when you show them rather than polling. The command never spends a saved reset or asks to. It runs concurrently like `bash`, so the server keeps reading other commands while it waits for a provider. Accounts of one provider can be asked one after another, up to 10 seconds each, so allow more than the usual 30 seconds; the bundled clients wait 75.
 
 #### Forge items
 

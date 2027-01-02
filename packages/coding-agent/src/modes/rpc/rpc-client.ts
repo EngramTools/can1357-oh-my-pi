@@ -1291,7 +1291,7 @@ export class RpcClient {
 	 * Never spends a saved reset.
 	 */
 	async getUsageReports(): Promise<RpcUsageReport[]> {
-		const response = await this.#send({ type: "get_usage_reports" });
+		const response = await this.#send({ type: "get_usage_reports" }, 75_000);
 		return this.#getData<{ reports: RpcUsageReport[] }>(response).reports;
 	}
 
