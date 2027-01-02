@@ -5387,6 +5387,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			parentSessionKey: options.parentSessionKey,
 			ownerKey: options.ownerKey,
 			history: options.rootSessionId === undefined ? undefined : { rootSessionId: options.rootSessionId },
+			// A subagent keeps its creation time when a restarted host recovers it from the transcript.
+			createdAt: agentKind === "sub" ? sessionManager.createdAt : undefined,
 			session: null,
 			sessionFile: sessionManager.getSessionFile() ?? null,
 			// Storage cannot cross threads: only a custom backend's session is pinned to the registry's thread.
