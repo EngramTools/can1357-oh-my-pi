@@ -27,8 +27,11 @@
 - The LSP docs now correctly describe how omp watches files for language servers and when `lsp reload` restarts a server ([#25318](https://github.com/can1357/oh-my-pi/pull/25318) by [@sjawhar](https://github.com/sjawhar)).
 - Typing and rendering stay smoother with secret redaction on while a bash command with a busy loop runs: live updates no longer check the whole trace for secrets each time.
 - `archive` searches block omp for less time when you have thousands of session titles and recaps.
+- Alt+Up no longer says there are no queued messages while one is still listed. For a steering message the agent already took, it says that only interrupting the reply takes it back, and a text terminal lists the message under "Sent". ([#25399](https://github.com/can1357/oh-my-pi/pull/25399) by [@Xytronix](https://github.com/Xytronix))
 - On macOS, a draft of more than 256 different lines no longer has its spelling checked over and over, which kept omp busy and made typing lag for as long as the draft was open.
 - Plan mode and `/vibe` stay in force when the context is compacted while the agent works; it no longer forgets that it is only planning and starts implementing ([#24610](https://github.com/can1357/oh-my-pi/issues/24610)).
+- Background results and messages from other agents that arrive while omp waits to retry are now delivered once the retry ends. Each one used to send a request of its own, which usually failed too and used up a retry attempt ([#25102](https://github.com/can1357/oh-my-pi/issues/25102)).
+- omp keeps retrying a failed request when another background result or your message arrives while it waits. It could show "Retry failed" and stay idle, even after the provider recovered or the usage limit reset ([#25102](https://github.com/can1357/oh-my-pi/issues/25102), [#25386](https://github.com/can1357/oh-my-pi/pull/25386) by [@ArcueidMP](https://github.com/ArcueidMP)).
 - `$_` in `bash` is now the last argument of the previous command, so `mkdir -p dir && cd $_` enters the new directory instead of going home ([#24634](https://github.com/can1357/oh-my-pi/issues/24634)).
 - A subagent working on a message sent just as its run ended, such as an undecided aside, is no longer shown as idle or cut off by the idle timeout
 - Switching between main and a subagent no longer drops a `/btw` waiting to be sent, or sends a queued aside straight to the working agent ([#25266](https://github.com/can1357/oh-my-pi/pull/25266) by [@eggpeat](https://github.com/eggpeat)).
@@ -64,6 +67,9 @@
 - `omp --cwd ""` and `omp --cwd=` now fail instead of starting a session in the launch directory ([#24538](https://github.com/can1357/oh-my-pi/issues/24538), [#25298](https://github.com/can1357/oh-my-pi/pull/25298) by [@hexwander](https://github.com/hexwander)).
 - `get_forge_items` now refreshes the repository selection when `origin` changes, for both GitHub and GitLab ([#25352](https://github.com/can1357/oh-my-pi/pull/25352) by [@eggpeat](https://github.com/eggpeat))
 - Starting without cached model lists no longer builds bundled model rows for built-in providers that have no credential until the catalog is actually read ([#25337](https://github.com/can1357/oh-my-pi/issues/25337), [#25362](https://github.com/can1357/oh-my-pi/pull/25362) by [@krishna-bairagi](https://github.com/krishna-bairagi)).
+- Fixed a subagent losing its parent agent's message during compaction when that message had arrived while the subagent was idle. Smolscan left it out, shake could cut it, and Spotlight ranked history against an older request. ([#25366](https://github.com/can1357/oh-my-pi/pull/25366) by [@Xytronix](https://github.com/Xytronix))
+- A Spotlight reply that breaks off or stalls no longer makes `find` fail, stops an idle compaction or leaves a tool result unshaped ([#25367](https://github.com/can1357/oh-my-pi/pull/25367) by [@Xytronix](https://github.com/Xytronix))
+- When the agent ends its turn with a question, the form for your answer now comes from your `smol` model and its `retry.fallbackChains.smol`, or from your default model if `smol` isn't set. The request could go to a model you never chose, such as Haiku on OpenRouter ([#25260](https://github.com/can1357/oh-my-pi/issues/25260), [#25395](https://github.com/can1357/oh-my-pi/pull/25395) by [@ArcueidMP](https://github.com/ArcueidMP)).
 
 ## [19.9.2] - 2027-01-01
 
