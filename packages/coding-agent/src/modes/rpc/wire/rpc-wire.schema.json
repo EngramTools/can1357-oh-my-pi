@@ -650,6 +650,17 @@
 				"clientOmit": []
 			},
 			{
+				"name": "get_usage_reports",
+				"doc": "Provider usage limits of every account, as `/usage` shows them; empty when no provider reports any. Answers from omp's usage cache while `usage.refreshInterval` polls, and asks the providers each time when it is `off`, so request it when it is shown. Runs in the background and never spends a saved reset.",
+				"params": null,
+				"result": "GetUsageReportsResult",
+				"nullable": false,
+				"unwrap": "reports",
+				"timeoutMs": null,
+				"completion": null,
+				"clientOmit": []
+			},
+			{
 				"name": "get_forge_items",
 				"doc": "Issues and pull (or merge) requests of the session's repository, listed live through `gh` or `glab`. Fails with code `no_repository`, `cli_missing` or `signed_out` when there is nothing to list from. Runs in the background and records nothing in the session.",
 				"params": "GetForgeItemsParams",
@@ -3917,6 +3928,357 @@
 				"premiumRequests",
 				"cost"
 			]
+		},
+		"UsageStatus": {
+			"enum": [
+				"ok",
+				"warning",
+				"exhausted",
+				"unknown"
+			],
+			"type": "string"
+		},
+		"UsageWindow": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string",
+					"description": "Stable identifier, such as `5h` or `7d`."
+				},
+				"label": {
+					"type": "string",
+					"description": "Display name, such as `5 Hour`."
+				},
+				"durationMs": {
+					"type": "number"
+				},
+				"resetsAt": {
+					"type": "number",
+					"description": "Reset time in epoch milliseconds."
+				},
+				"resetLabel": {
+					"type": "string",
+					"description": "Verb for the reset countdown; default `resets`."
+				}
+			},
+			"required": [
+				"id",
+				"label"
+			],
+			"description": "Time window of a usage limit."
+		},
+		"UsageAmount": {
+			"type": "object",
+			"properties": {
+				"unit": {
+					"type": "string",
+					"description": "Unit of the absolute amounts, such as `percent`, `tokens` or `usd`."
+				},
+				"used": {
+					"type": "number"
+				},
+				"limit": {
+					"type": "number"
+				},
+				"remaining": {
+					"type": "number"
+				},
+				"usedFraction": {
+					"type": "number",
+					"description": "0 to 1; above 1 is overage."
+				},
+				"remainingFraction": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"unit"
+			],
+			"description": "How much of a limit is used; providers fill in what they report."
+		},
+		"UsageScope": {
+			"type": "object",
+			"properties": {
+				"provider": {
+					"type": "string"
+				},
+				"accountId": {
+					"type": "string"
+				},
+				"projectId": {
+					"type": "string"
+				},
+				"orgId": {
+					"type": "string"
+				},
+				"modelId": {
+					"type": "string"
+				},
+				"tier": {
+					"type": "string"
+				},
+				"windowId": {
+					"type": "string"
+				},
+				"shared": {
+					"type": "boolean"
+				},
+				"sharedGroup": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"provider"
+			],
+			"description": "What a usage limit applies to."
+		},
+		"UsageModelShare": {
+			"type": "object",
+			"properties": {
+				"modelId": {
+					"type": "string"
+				},
+				"usedPercentage": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"modelId",
+				"usedPercentage"
+			],
+			"description": "A model's share of the usage so far; not a limit."
+		},
+		"UsageLimit": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"scope": {
+					"$ref": "#/$defs/UsageScope"
+				},
+				"amount": {
+					"$ref": "#/$defs/UsageAmount"
+				},
+				"window": {
+					"$ref": "#/$defs/UsageWindow"
+				},
+				"status": {
+					"$ref": "#/$defs/UsageStatus"
+				},
+				"modelUsages": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/UsageModelShare"
+					}
+				},
+				"notes": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			},
+			"required": [
+				"id",
+				"label",
+				"scope",
+				"amount"
+			],
+			"description": "One limit of an account, for a single window or quota."
+		},
+		"UsageResetCreditDetail": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"title": {
+					"type": "string"
+				},
+				"program": {
+					"type": "string"
+				},
+				"remainingCount": {
+					"type": "number"
+				},
+				"usable": {
+					"type": "boolean"
+				},
+				"requiresLimit": {
+					"type": "boolean"
+				},
+				"clears": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"description": "Ids of the limits it resets."
+				},
+				"blocking": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"description": "Ids of the limits that prevent spending it now."
+				},
+				"usedFractions": {
+					"type": "object",
+					"properties": {},
+					"additionalProperties": {
+						"type": "number"
+					},
+					"description": "Used fraction of each limit it covers, by limit id."
+				},
+				"grantedAt": {
+					"type": "string"
+				},
+				"expiresAt": {
+					"type": "string"
+				},
+				"status": {
+					"type": "string"
+				}
+			},
+			"description": "One saved rate-limit reset."
+		},
+		"UsageResetCredits": {
+			"type": "object",
+			"properties": {
+				"availableCount": {
+					"type": "number",
+					"description": "Saved resets, including ones that cannot be spent now."
+				},
+				"redeemableCount": {
+					"type": "number",
+					"description": "Resets that can be spent now."
+				},
+				"nextCreditId": {
+					"type": "string"
+				},
+				"eligible": {
+					"type": "boolean"
+				},
+				"reason": {
+					"type": "string"
+				},
+				"cooldownUntil": {
+					"type": "string"
+				},
+				"credits": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/UsageResetCreditDetail"
+					}
+				}
+			},
+			"required": [
+				"availableCount"
+			],
+			"description": "Saved rate-limit resets of an account."
+		},
+		"UsageCreditFunding": {
+			"enum": [
+				"included",
+				"credits",
+				"blocked",
+				"unknown"
+			],
+			"type": "string",
+			"description": "What pays for the account's next request: the plan, purchased credits, or nothing because it is refused."
+		},
+		"UsageCredits": {
+			"type": "object",
+			"properties": {
+				"balance": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "Exact decimal balance; null when unknown."
+				},
+				"unit": {
+					"const": "credits"
+				},
+				"funding": {
+					"$ref": "#/$defs/UsageCreditFunding"
+				},
+				"hasCredits": {
+					"type": "boolean"
+				},
+				"unlimited": {
+					"type": "boolean"
+				},
+				"overageLimitReached": {
+					"type": "boolean"
+				},
+				"spendCapReached": {
+					"type": "boolean"
+				},
+				"includedUsageAllowed": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"balance",
+				"unit",
+				"funding"
+			],
+			"description": "Purchased credits of an account."
+		},
+		"UsageReport": {
+			"type": "object",
+			"properties": {
+				"provider": {
+					"type": "string"
+				},
+				"active": {
+					"type": "boolean",
+					"description": "Whether this is the stored account the session last picked for the provider; false for every account until it has picked one."
+				},
+				"fetchedAt": {
+					"type": "number",
+					"description": "Epoch milliseconds."
+				},
+				"limits": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/UsageLimit"
+					}
+				},
+				"resetCredits": {
+					"$ref": "#/$defs/UsageResetCredits"
+				},
+				"credits": {
+					"$ref": "#/$defs/UsageCredits"
+				},
+				"notes": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"metadata": {
+					"type": "object",
+					"properties": {},
+					"additionalProperties": {},
+					"description": "Provider-specific attributes, such as the account's email or plan."
+				}
+			},
+			"required": [
+				"provider",
+				"active",
+				"fetchedAt",
+				"limits"
+			],
+			"description": "Usage limits of one account."
 		},
 		"ForgeItemFilter": {
 			"enum": [
@@ -8129,6 +8491,20 @@
 			},
 			"required": [
 				"command"
+			]
+		},
+		"GetUsageReportsResult": {
+			"type": "object",
+			"properties": {
+				"reports": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/UsageReport"
+					}
+				}
+			},
+			"required": [
+				"reports"
 			]
 		},
 		"GetForgeItemsParams": {

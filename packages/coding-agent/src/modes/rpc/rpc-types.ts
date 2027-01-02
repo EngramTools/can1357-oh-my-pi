@@ -44,6 +44,7 @@ import type { RpcMessagesPage } from "./rpc-messages";
 import type { GoalModeState } from "../../goals/state";
 import type { RpcGoalOp, RpcGoalResult } from "./rpc-goal";
 import type { RpcLoopState } from "./rpc-loop";
+import type { RpcUsageReport } from "./rpc-usage";
 import type { SavedBtwRecord } from "../../session/btw-history";
 
 // ============================================================================
@@ -164,6 +165,7 @@ export type RpcCommand =
 	// Session
 	| { id?: string; type: "get_session_stats" }
 	| { id?: string; type: "get_context_breakdown" }
+	| { id?: string; type: "get_usage_reports" }
 	| { id?: string; type: "get_forge_items"; query?: string; state?: ForgeItemFilter; limit?: number }
 	| { id?: string; type: "get_session_lease"; sessionIds: string[] }
 	| { id?: string; type: "get_local_files" }
@@ -714,6 +716,13 @@ export type RpcResponse =
 			command: "get_context_breakdown";
 			success: true;
 			data: ContextCategoryBreakdown;
+	  }
+	| {
+			id?: string;
+			type: "response";
+			command: "get_usage_reports";
+			success: true;
+			data: { reports: RpcUsageReport[] };
 	  }
 	| { id?: string; type: "response"; command: "get_forge_items"; success: true; data: ForgeItemList }
 	| { id?: string; type: "response"; command: "get_session_lease"; success: true; data: SessionLeaseReport }

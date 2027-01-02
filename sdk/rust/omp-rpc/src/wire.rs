@@ -3832,6 +3832,232 @@ pub struct SessionStats {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UsageStatus {
+	#[serde(rename = "ok")]
+	Ok,
+	#[serde(rename = "warning")]
+	Warning,
+	#[serde(rename = "exhausted")]
+	Exhausted,
+	#[serde(rename = "unknown")]
+	Unknown,
+}
+
+impl UsageStatus {
+	/// Wire value.
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::Ok => "ok",
+			Self::Warning => "warning",
+			Self::Exhausted => "exhausted",
+			Self::Unknown => "unknown",
+		}
+	}
+}
+
+/// Time window of a usage limit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageWindow {
+	/// Stable identifier, such as `5h` or `7d`.
+	pub id: String,
+	/// Display name, such as `5 Hour`.
+	pub label: String,
+	#[serde(rename = "durationMs", default, skip_serializing_if = "Option::is_none")]
+	pub duration_ms: Option<f64>,
+	/// Reset time in epoch milliseconds.
+	#[serde(rename = "resetsAt", default, skip_serializing_if = "Option::is_none")]
+	pub resets_at: Option<f64>,
+	/// Verb for the reset countdown; default `resets`.
+	#[serde(rename = "resetLabel", default, skip_serializing_if = "Option::is_none")]
+	pub reset_label: Option<String>,
+}
+
+/// How much of a limit is used; providers fill in what they report.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageAmount {
+	/// Unit of the absolute amounts, such as `percent`, `tokens` or `usd`.
+	pub unit: String,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub used: Option<f64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub limit: Option<f64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub remaining: Option<f64>,
+	/// 0 to 1; above 1 is overage.
+	#[serde(rename = "usedFraction", default, skip_serializing_if = "Option::is_none")]
+	pub used_fraction: Option<f64>,
+	#[serde(rename = "remainingFraction", default, skip_serializing_if = "Option::is_none")]
+	pub remaining_fraction: Option<f64>,
+}
+
+/// What a usage limit applies to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageScope {
+	pub provider: String,
+	#[serde(rename = "accountId", default, skip_serializing_if = "Option::is_none")]
+	pub account_id: Option<String>,
+	#[serde(rename = "projectId", default, skip_serializing_if = "Option::is_none")]
+	pub project_id: Option<String>,
+	#[serde(rename = "orgId", default, skip_serializing_if = "Option::is_none")]
+	pub org_id: Option<String>,
+	#[serde(rename = "modelId", default, skip_serializing_if = "Option::is_none")]
+	pub model_id: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub tier: Option<String>,
+	#[serde(rename = "windowId", default, skip_serializing_if = "Option::is_none")]
+	pub window_id: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub shared: Option<bool>,
+	#[serde(rename = "sharedGroup", default, skip_serializing_if = "Option::is_none")]
+	pub shared_group: Option<String>,
+}
+
+/// A model's share of the usage so far; not a limit.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageModelShare {
+	#[serde(rename = "modelId")]
+	pub model_id: String,
+	#[serde(rename = "usedPercentage")]
+	pub used_percentage: f64,
+}
+
+/// One limit of an account, for a single window or quota.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageLimit {
+	pub id: String,
+	pub label: String,
+	pub scope: UsageScope,
+	pub amount: UsageAmount,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub window: Option<UsageWindow>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub status: Option<UsageStatus>,
+	#[serde(rename = "modelUsages", default, skip_serializing_if = "Option::is_none")]
+	pub model_usages: Option<Vec<UsageModelShare>>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub notes: Option<Vec<String>>,
+}
+
+/// One saved rate-limit reset.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageResetCreditDetail {
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub id: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub title: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub program: Option<String>,
+	#[serde(rename = "remainingCount", default, skip_serializing_if = "Option::is_none")]
+	pub remaining_count: Option<f64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub usable: Option<bool>,
+	#[serde(rename = "requiresLimit", default, skip_serializing_if = "Option::is_none")]
+	pub requires_limit: Option<bool>,
+	/// Ids of the limits it resets.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub clears: Option<Vec<String>>,
+	/// Ids of the limits that prevent spending it now.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub blocking: Option<Vec<String>>,
+	/// Used fraction of each limit it covers, by limit id.
+	#[serde(rename = "usedFractions", default, skip_serializing_if = "Option::is_none")]
+	pub used_fractions: Option<BTreeMap<String, f64>>,
+	#[serde(rename = "grantedAt", default, skip_serializing_if = "Option::is_none")]
+	pub granted_at: Option<String>,
+	#[serde(rename = "expiresAt", default, skip_serializing_if = "Option::is_none")]
+	pub expires_at: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub status: Option<String>,
+}
+
+/// Saved rate-limit resets of an account.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageResetCredits {
+	/// Saved resets, including ones that cannot be spent now.
+	#[serde(rename = "availableCount")]
+	pub available_count: f64,
+	/// Resets that can be spent now.
+	#[serde(rename = "redeemableCount", default, skip_serializing_if = "Option::is_none")]
+	pub redeemable_count: Option<f64>,
+	#[serde(rename = "nextCreditId", default, skip_serializing_if = "Option::is_none")]
+	pub next_credit_id: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub eligible: Option<bool>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub reason: Option<String>,
+	#[serde(rename = "cooldownUntil", default, skip_serializing_if = "Option::is_none")]
+	pub cooldown_until: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub credits: Option<Vec<UsageResetCreditDetail>>,
+}
+
+/// What pays for the account's next request: the plan, purchased credits, or nothing because it is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum UsageCreditFunding {
+	#[serde(rename = "included")]
+	Included,
+	#[serde(rename = "credits")]
+	Credits,
+	#[serde(rename = "blocked")]
+	Blocked,
+	#[serde(rename = "unknown")]
+	Unknown,
+}
+
+impl UsageCreditFunding {
+	/// Wire value.
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::Included => "included",
+			Self::Credits => "credits",
+			Self::Blocked => "blocked",
+			Self::Unknown => "unknown",
+		}
+	}
+}
+
+/// Purchased credits of an account.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageCredits {
+	/// Exact decimal balance; null when unknown.
+	#[serde(deserialize_with = "Deserialize::deserialize")]
+	pub balance: Option<String>,
+	pub unit: LitCredits,
+	pub funding: UsageCreditFunding,
+	#[serde(rename = "hasCredits", default, skip_serializing_if = "Option::is_none")]
+	pub has_credits: Option<bool>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub unlimited: Option<bool>,
+	#[serde(rename = "overageLimitReached", default, skip_serializing_if = "Option::is_none")]
+	pub overage_limit_reached: Option<bool>,
+	#[serde(rename = "spendCapReached", default, skip_serializing_if = "Option::is_none")]
+	pub spend_cap_reached: Option<bool>,
+	#[serde(rename = "includedUsageAllowed", default, skip_serializing_if = "Option::is_none")]
+	pub included_usage_allowed: Option<bool>,
+}
+
+/// Usage limits of one account.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UsageReport {
+	pub provider: String,
+	/// Whether this is the stored account the session last picked for the provider; false for every account until it has picked one.
+	pub active: bool,
+	/// Epoch milliseconds.
+	#[serde(rename = "fetchedAt")]
+	pub fetched_at: f64,
+	pub limits: Vec<UsageLimit>,
+	#[serde(rename = "resetCredits", default, skip_serializing_if = "Option::is_none")]
+	pub reset_credits: Option<UsageResetCredits>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub credits: Option<UsageCredits>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub notes: Option<Vec<String>>,
+	/// Provider-specific attributes, such as the account's email or plan.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub metadata: Option<Map<String, Value>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ForgeItemFilter {
 	#[serde(rename = "open")]
 	Open,
@@ -6423,6 +6649,11 @@ pub struct BashParams {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GetUsageReportsResult {
+	pub reports: Vec<UsageReport>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GetForgeItemsParams {
 	/// Search text in the forge's own syntax; blank lists without searching.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6913,6 +7144,27 @@ impl LoopStateState {
 			Self::Waiting => "waiting",
 			Self::Running => "running",
 			Self::Paused => "paused",
+		}
+	}
+}
+
+/// The constant `"credits"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct LitCredits;
+
+impl Serialize for LitCredits {
+	fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+		serializer.serialize_str("credits")
+	}
+}
+
+impl<'de> Deserialize<'de> for LitCredits {
+	fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+		let value = Value::deserialize(deserializer)?;
+		if value.as_str() == Some("credits") {
+			Ok(Self)
+		} else {
+			Err(D::Error::custom(format!("expected \"credits\", got {value}")))
 		}
 	}
 }
@@ -8167,6 +8419,20 @@ impl Command for GetContextBreakdownCommand {
 
 	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
 		serde_json::from_value::<ContextCategoryBreakdown>(data.unwrap_or_else(|| Value::Object(Map::new())))
+	}
+}
+
+/// Provider usage limits of every account, as `/usage` shows them; empty when no provider reports any. Answers from omp's usage cache while `usage.refreshInterval` polls, and asks the providers each time when it is `off`, so request it when it is shown. Runs in the background and never spends a saved reset.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct GetUsageReportsCommand {}
+
+impl Command for GetUsageReportsCommand {
+	const NAME: &'static str = "get_usage_reports";
+	const TIMEOUT_MS: Option<u64> = None;
+	type Output = Vec<UsageReport>;
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		serde_json::from_value::<GetUsageReportsResult>(data.unwrap_or_else(|| Value::Object(Map::new()))).map(|result| result.reports)
 	}
 }
 

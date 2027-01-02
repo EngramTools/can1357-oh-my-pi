@@ -13,7 +13,20 @@
  */
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
 import type { CompactionResult } from "@oh-my-pi/pi-agent-core/compaction";
-import type { AssistantMessageEvent, ImageContent, Model, Usage } from "@oh-my-pi/pi-ai";
+import type {
+	AssistantMessageEvent,
+	ImageContent,
+	Model,
+	Usage,
+	UsageAmount,
+	UsageCredits,
+	UsageLimit,
+	UsageModelShare,
+	UsageResetCreditDetail,
+	UsageResetCredits,
+	UsageScope,
+	UsageWindow,
+} from "@oh-my-pi/pi-ai";
 import type { AdvisorRuntimeStatus } from "@oh-my-pi/pi-coding-agent/advisor/config";
 import type { BashResult } from "@oh-my-pi/pi-coding-agent/exec/bash-executor";
 import type { GoalModeState } from "@oh-my-pi/pi-coding-agent/goals/state";
@@ -27,6 +40,7 @@ import type { RpcEntriesResult, RpcTruncatedEntry } from "@oh-my-pi/pi-coding-ag
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import type { RpcMessagesPage } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-messages";
 import type { RpcModelPickerRole, RpcModelPickerRow } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-model-picker";
+import type { RpcUsageReport } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-usage";
 import type {
 	RpcAbortAndRestoreQueueResult,
 	RpcAgentSessionEventFrame,
@@ -306,6 +320,15 @@ export type State = Assert<
 		contextBreakdown: Outbound<ContextCategoryBreakdown, Wire.ContextCategoryBreakdown>;
 		contextCategoryUsage: Outbound<ContextCategoryUsage, Wire.ContextCategoryUsage>;
 		contextCategories: Same<ContextCategoryId, Wire.ContextCategory>;
+		usageReport: Outbound<RpcUsageReport, Wire.UsageReport>;
+		usageLimit: Outbound<UsageLimit, Wire.UsageLimit>;
+		usageScope: Outbound<UsageScope, Wire.UsageScope>;
+		usageWindow: Outbound<UsageWindow, Wire.UsageWindow>;
+		usageAmount: Outbound<UsageAmount, Wire.UsageAmount>;
+		usageModelShare: Outbound<UsageModelShare, Wire.UsageModelShare>;
+		usageResetCredits: Outbound<UsageResetCredits, Wire.UsageResetCredits>;
+		usageResetCreditDetail: Outbound<UsageResetCreditDetail, Wire.UsageResetCreditDetail>;
+		usageCredits: Outbound<UsageCredits, Wire.UsageCredits>;
 		localFile: Outbound<RpcLocalFile, Wire.LocalFile>;
 		forgeItemList: Outbound<ForgeItemList, Wire.ForgeItemList>;
 		forgeItem: Outbound<ForgeItem, Wire.ForgeItem>;

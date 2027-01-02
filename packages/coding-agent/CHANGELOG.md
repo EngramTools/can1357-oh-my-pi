@@ -5,6 +5,7 @@
 ### Added
 
 - Extensions can call `ctx.canStartTurn()` before sending a message that starts a turn, to avoid interrupting you: it is false while omp is busy in any way, and while you have an unsent draft, an open dialog, plan mode on, a running `!` command, or have just pressed Esc; `ignore` skips any of these
+- RPC clients can show how much of each subscription limit is used and when it resets, with `get_usage_reports`.
 
 ### Changed
 

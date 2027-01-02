@@ -3716,6 +3716,362 @@ func (v *SessionStats) decodeFrom(raw map[string]json.RawMessage) error {
 	return nil
 }
 
+type UsageStatus string
+
+const (
+	UsageStatusOk        UsageStatus = "ok"
+	UsageStatusWarning   UsageStatus = "warning"
+	UsageStatusExhausted UsageStatus = "exhausted"
+	UsageStatusUnknown   UsageStatus = "unknown"
+)
+
+func (v *UsageStatus) UnmarshalJSON(data []byte) error {
+	s, err := decodeString(data, "UsageStatus")
+	if err != nil {
+		return err
+	}
+	switch value := UsageStatus(s); value {
+	case UsageStatusOk, UsageStatusWarning, UsageStatusExhausted, UsageStatusUnknown:
+		*v = value
+		return nil
+	}
+	return unknownValue("UsageStatus", s)
+}
+
+// Time window of a usage limit.
+type UsageWindow struct {
+	// Stable identifier, such as `5h` or `7d`.
+	ID string `json:"id"`
+	// Display name, such as `5 Hour`.
+	Label      string   `json:"label"`
+	DurationMs *float64 `json:"durationMs,omitempty"`
+	// Reset time in epoch milliseconds.
+	ResetsAt *float64 `json:"resetsAt,omitempty"`
+	// Verb for the reset countdown; default `resets`.
+	ResetLabel *string `json:"resetLabel,omitempty"`
+}
+
+func (v *UsageWindow) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "UsageWindow", v.decodeFrom)
+}
+
+func (v *UsageWindow) decodeFrom(raw map[string]json.RawMessage) error {
+	var out UsageWindow
+	d := fieldDecoder{raw: raw, owner: "UsageWindow"}
+	d.required("id", &out.ID)
+	d.required("label", &out.Label)
+	d.optional("durationMs", &out.DurationMs)
+	d.optional("resetsAt", &out.ResetsAt)
+	d.optional("resetLabel", &out.ResetLabel)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+// How much of a limit is used; providers fill in what they report.
+type UsageAmount struct {
+	// Unit of the absolute amounts, such as `percent`, `tokens` or `usd`.
+	Unit      string   `json:"unit"`
+	Used      *float64 `json:"used,omitempty"`
+	Limit     *float64 `json:"limit,omitempty"`
+	Remaining *float64 `json:"remaining,omitempty"`
+	// 0 to 1; above 1 is overage.
+	UsedFraction      *float64 `json:"usedFraction,omitempty"`
+	RemainingFraction *float64 `json:"remainingFraction,omitempty"`
+}
+
+func (v *UsageAmount) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "UsageAmount", v.decodeFrom)
+}
+
+func (v *UsageAmount) decodeFrom(raw map[string]json.RawMessage) error {
+	var out UsageAmount
+	d := fieldDecoder{raw: raw, owner: "UsageAmount"}
+	d.required("unit", &out.Unit)
+	d.optional("used", &out.Used)
+	d.optional("limit", &out.Limit)
+	d.optional("remaining", &out.Remaining)
+	d.optional("usedFraction", &out.UsedFraction)
+	d.optional("remainingFraction", &out.RemainingFraction)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+// What a usage limit applies to.
+type UsageScope struct {
+	Provider    string  `json:"provider"`
+	AccountID   *string `json:"accountId,omitempty"`
+	ProjectID   *string `json:"projectId,omitempty"`
+	OrgID       *string `json:"orgId,omitempty"`
+	ModelID     *string `json:"modelId,omitempty"`
+	Tier        *string `json:"tier,omitempty"`
+	WindowID    *string `json:"windowId,omitempty"`
+	Shared      *bool   `json:"shared,omitempty"`
+	SharedGroup *string `json:"sharedGroup,omitempty"`
+}
+
+func (v *UsageScope) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "UsageScope", v.decodeFrom)
+}
+
+func (v *UsageScope) decodeFrom(raw map[string]json.RawMessage) error {
+	var out UsageScope
+	d := fieldDecoder{raw: raw, owner: "UsageScope"}
+	d.required("provider", &out.Provider)
+	d.optional("accountId", &out.AccountID)
+	d.optional("projectId", &out.ProjectID)
+	d.optional("orgId", &out.OrgID)
+	d.optional("modelId", &out.ModelID)
+	d.optional("tier", &out.Tier)
+	d.optional("windowId", &out.WindowID)
+	d.optional("shared", &out.Shared)
+	d.optional("sharedGroup", &out.SharedGroup)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+// A model's share of the usage so far; not a limit.
+type UsageModelShare struct {
+	ModelID        string  `json:"modelId"`
+	UsedPercentage float64 `json:"usedPercentage"`
+}
+
+func (v *UsageModelShare) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "UsageModelShare", v.decodeFrom)
+}
+
+func (v *UsageModelShare) decodeFrom(raw map[string]json.RawMessage) error {
+	var out UsageModelShare
+	d := fieldDecoder{raw: raw, owner: "UsageModelShare"}
+	d.required("modelId", &out.ModelID)
+	d.required("usedPercentage", &out.UsedPercentage)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+// One limit of an account, for a single window or quota.
+type UsageLimit struct {
+	ID          string            `json:"id"`
+	Label       string            `json:"label"`
+	Scope       UsageScope        `json:"scope"`
+	Amount      UsageAmount       `json:"amount"`
+	Window      *UsageWindow      `json:"window,omitempty"`
+	Status      *UsageStatus      `json:"status,omitempty"`
+	ModelUsages []UsageModelShare `json:"modelUsages,omitempty"`
+	Notes       []string          `json:"notes,omitempty"`
+}
+
+func (v *UsageLimit) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "UsageLimit", v.decodeFrom)
+}
+
+func (v *UsageLimit) decodeFrom(raw map[string]json.RawMessage) error {
+	var out UsageLimit
+	d := fieldDecoder{raw: raw, owner: "UsageLimit"}
+	d.required("id", &out.ID)
+	d.required("label", &out.Label)
+	d.required("scope", &out.Scope)
+	d.required("amount", &out.Amount)
+	d.optional("window", &out.Window)
+	d.optional("status", &out.Status)
+	d.optional("modelUsages", &out.ModelUsages)
+	d.optional("notes", &out.Notes)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+// One saved rate-limit reset.
+type UsageResetCreditDetail struct {
+	ID             *string  `json:"id,omitempty"`
+	Title          *string  `json:"title,omitempty"`
+	Program        *string  `json:"program,omitempty"`
+	RemainingCount *float64 `json:"remainingCount,omitempty"`
+	Usable         *bool    `json:"usable,omitempty"`
+	RequiresLimit  *bool    `json:"requiresLimit,omitempty"`
+	// Ids of the limits it resets.
+	Clears []string `json:"clears,omitempty"`
+	// Ids of the limits that prevent spending it now.
+	Blocking []string `json:"blocking,omitempty"`
+	// Used fraction of each limit it covers, by limit id.
+	UsedFractions map[string]float64 `json:"usedFractions,omitempty"`
+	GrantedAt     *string            `json:"grantedAt,omitempty"`
+	ExpiresAt     *string            `json:"expiresAt,omitempty"`
+	Status        *string            `json:"status,omitempty"`
+}
+
+func (v *UsageResetCreditDetail) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "UsageResetCreditDetail", v.decodeFrom)
+}
+
+func (v *UsageResetCreditDetail) decodeFrom(raw map[string]json.RawMessage) error {
+	var out UsageResetCreditDetail
+	d := fieldDecoder{raw: raw, owner: "UsageResetCreditDetail"}
+	d.optional("id", &out.ID)
+	d.optional("title", &out.Title)
+	d.optional("program", &out.Program)
+	d.optional("remainingCount", &out.RemainingCount)
+	d.optional("usable", &out.Usable)
+	d.optional("requiresLimit", &out.RequiresLimit)
+	d.optional("clears", &out.Clears)
+	d.optional("blocking", &out.Blocking)
+	d.optional("usedFractions", &out.UsedFractions)
+	d.optional("grantedAt", &out.GrantedAt)
+	d.optional("expiresAt", &out.ExpiresAt)
+	d.optional("status", &out.Status)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+// Saved rate-limit resets of an account.
+type UsageResetCredits struct {
+	// Saved resets, including ones that cannot be spent now.
+	AvailableCount float64 `json:"availableCount"`
+	// Resets that can be spent now.
+	RedeemableCount *float64                 `json:"redeemableCount,omitempty"`
+	NextCreditID    *string                  `json:"nextCreditId,omitempty"`
+	Eligible        *bool                    `json:"eligible,omitempty"`
+	Reason          *string                  `json:"reason,omitempty"`
+	CooldownUntil   *string                  `json:"cooldownUntil,omitempty"`
+	Credits         []UsageResetCreditDetail `json:"credits,omitempty"`
+}
+
+func (v *UsageResetCredits) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "UsageResetCredits", v.decodeFrom)
+}
+
+func (v *UsageResetCredits) decodeFrom(raw map[string]json.RawMessage) error {
+	var out UsageResetCredits
+	d := fieldDecoder{raw: raw, owner: "UsageResetCredits"}
+	d.required("availableCount", &out.AvailableCount)
+	d.optional("redeemableCount", &out.RedeemableCount)
+	d.optional("nextCreditId", &out.NextCreditID)
+	d.optional("eligible", &out.Eligible)
+	d.optional("reason", &out.Reason)
+	d.optional("cooldownUntil", &out.CooldownUntil)
+	d.optional("credits", &out.Credits)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+// What pays for the account's next request: the plan, purchased credits, or nothing because it is refused.
+type UsageCreditFunding string
+
+const (
+	UsageCreditFundingIncluded UsageCreditFunding = "included"
+	UsageCreditFundingCredits  UsageCreditFunding = "credits"
+	UsageCreditFundingBlocked  UsageCreditFunding = "blocked"
+	UsageCreditFundingUnknown  UsageCreditFunding = "unknown"
+)
+
+func (v *UsageCreditFunding) UnmarshalJSON(data []byte) error {
+	s, err := decodeString(data, "UsageCreditFunding")
+	if err != nil {
+		return err
+	}
+	switch value := UsageCreditFunding(s); value {
+	case UsageCreditFundingIncluded, UsageCreditFundingCredits, UsageCreditFundingBlocked, UsageCreditFundingUnknown:
+		*v = value
+		return nil
+	}
+	return unknownValue("UsageCreditFunding", s)
+}
+
+// Purchased credits of an account.
+type UsageCredits struct {
+	// Exact decimal balance; null when unknown.
+	Balance              *string            `json:"balance"`
+	Funding              UsageCreditFunding `json:"funding"`
+	HasCredits           *bool              `json:"hasCredits,omitempty"`
+	Unlimited            *bool              `json:"unlimited,omitempty"`
+	OverageLimitReached  *bool              `json:"overageLimitReached,omitempty"`
+	SpendCapReached      *bool              `json:"spendCapReached,omitempty"`
+	IncludedUsageAllowed *bool              `json:"includedUsageAllowed,omitempty"`
+}
+
+func (v *UsageCredits) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "UsageCredits", v.decodeFrom)
+}
+
+func (v *UsageCredits) decodeFrom(raw map[string]json.RawMessage) error {
+	var out UsageCredits
+	d := fieldDecoder{raw: raw, owner: "UsageCredits"}
+	d.nullable("balance", &out.Balance)
+	d.constant("unit", "credits")
+	d.required("funding", &out.Funding)
+	d.optional("hasCredits", &out.HasCredits)
+	d.optional("unlimited", &out.Unlimited)
+	d.optional("overageLimitReached", &out.OverageLimitReached)
+	d.optional("spendCapReached", &out.SpendCapReached)
+	d.optional("includedUsageAllowed", &out.IncludedUsageAllowed)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+func (v UsageCredits) MarshalJSON() ([]byte, error) {
+	type plain UsageCredits
+	return encodeObject(plain(v), `"unit":"credits"`, nil)
+}
+
+// Usage limits of one account.
+type UsageReport struct {
+	Provider string `json:"provider"`
+	// Whether this is the stored account the session last picked for the provider; false for every account until it has picked one.
+	Active bool `json:"active"`
+	// Epoch milliseconds.
+	FetchedAt    float64            `json:"fetchedAt"`
+	Limits       []UsageLimit       `json:"limits"`
+	ResetCredits *UsageResetCredits `json:"resetCredits,omitempty"`
+	Credits      *UsageCredits      `json:"credits,omitempty"`
+	Notes        []string           `json:"notes,omitempty"`
+	// Provider-specific attributes, such as the account's email or plan.
+	Metadata map[string]json.RawMessage `json:"metadata,omitempty"`
+}
+
+func (v *UsageReport) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "UsageReport", v.decodeFrom)
+}
+
+func (v *UsageReport) decodeFrom(raw map[string]json.RawMessage) error {
+	var out UsageReport
+	d := fieldDecoder{raw: raw, owner: "UsageReport"}
+	d.required("provider", &out.Provider)
+	d.required("active", &out.Active)
+	d.required("fetchedAt", &out.FetchedAt)
+	d.required("limits", &out.Limits)
+	d.optional("resetCredits", &out.ResetCredits)
+	d.optional("credits", &out.Credits)
+	d.optional("notes", &out.Notes)
+	d.optional("metadata", &out.Metadata)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
 type ForgeItemFilter string
 
 const (
@@ -8892,6 +9248,25 @@ func (v *SetSleepPreventionResult) decodeFrom(raw map[string]json.RawMessage) er
 	return nil
 }
 
+type GetUsageReportsResult struct {
+	Reports []UsageReport `json:"reports"`
+}
+
+func (v *GetUsageReportsResult) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "GetUsageReportsResult", v.decodeFrom)
+}
+
+func (v *GetUsageReportsResult) decodeFrom(raw map[string]json.RawMessage) error {
+	var out GetUsageReportsResult
+	d := fieldDecoder{raw: raw, owner: "GetUsageReportsResult"}
+	d.required("reports", &out.Reports)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
 type GetSessionLeaseResult struct {
 	Held    []string `json:"held"`
 	Unknown []string `json:"unknown"`
@@ -9784,6 +10159,13 @@ func (c Commands) GetContextBreakdown(ctx context.Context) (ContextCategoryBreak
 	var out ContextCategoryBreakdown
 	err := c.call(ctx, "get_context_breakdown", nil, 0, &out)
 	return out, err
+}
+
+// GetUsageReports sends "get_usage_reports": Provider usage limits of every account, as `/usage` shows them; empty when no provider reports any. Answers from omp's usage cache while `usage.refreshInterval` polls, and asks the providers each time when it is `off`, so request it when it is shown. Runs in the background and never spends a saved reset.
+func (c Commands) GetUsageReports(ctx context.Context) ([]UsageReport, error) {
+	var out GetUsageReportsResult
+	err := c.call(ctx, "get_usage_reports", nil, 0, &out)
+	return out.Reports, err
 }
 
 // GetForgeItemsCommand holds the parameters of "get_forge_items".
