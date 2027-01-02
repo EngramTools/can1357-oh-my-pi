@@ -147,6 +147,7 @@ import {
 	cfgFeaturesYieldToAsk,
 	cfgRetry,
 	cfgRetryEnabled,
+	cfgRetryMaxDelayMs,
 	cfgRetryModelFallback,
 	cfgRetryUsageAwareFallback,
 	cfgRetryUsageReservePct,
@@ -3596,7 +3597,8 @@ export class TurnRecovery {
 	 * is the recovery (`fireworksFastFallback`, `hardErrorFallback`): then a
 	 * successful model switch retries immediately, and a failed switch surfaces
 	 * the error without a same-model backoff retry.
-	 * @returns true if retry was initiated, false if max retries exceeded or disabled
+	 * @returns true if retry was initiated, or a later turn took over this one's wait and
+	 * now owns the retry; false if max retries exceeded or disabled
 	 */
 	async #handleRetryableError(message: AssistantMessage, options?: RetryPolicyOptions): Promise<boolean> {
 		try {
@@ -3796,7 +3798,7 @@ export class TurnRecovery {
 					}
 				} catch (error) {
 					if (!resetAbortController.signal.aborted) throw error;
-					if (this.#retryAbortController !== resetAbortController) return false;
+					if (this.#retryAbortController !== resetAbortController) return true;
 					return this.#endCancelledRetry();
 				} finally {
 					if (this.#retryAbortController === resetAbortController) this.#retryAbortController = undefined;
@@ -3915,7 +3917,7 @@ export class TurnRecovery {
 				switchedCredential &&= rotationsRemaining > 0;
 			} catch (error) {
 				if (!rotateAbortController.signal.aborted) throw error;
-				if (this.#retryAbortController !== rotateAbortController) return false;
+				if (this.#retryAbortController !== rotateAbortController) return true;
 				return this.#endCancelledRetry();
 			} finally {
 				if (this.#retryAbortController === rotateAbortController) this.#retryAbortController = undefined;
@@ -3945,11 +3947,15 @@ export class TurnRecovery {
 						recordedUsageLimitOutcome?.retryAfterMs ?? parsedRetryAfterMs ?? Infinity,
 						siblingAvailabilityWaitMs,
 					));
+		// A disabled cap permits any wait, but must not prefer a multi-hour one over a
+		// usable fallback model: the preference keeps the default cap as its bound.
+		const siblingPreferenceMaxMs =
+			retrySettings.maxDelayMs > 0 ? retrySettings.maxDelayMs : cfgRetryMaxDelayMs.default;
 		const waitForSiblingCredential =
 			!retryBudgetExhausted &&
 			siblingAvailabilityWaitMs !== undefined &&
 			effectiveUsageLimitWaitMs !== undefined &&
-			effectiveUsageLimitWaitMs <= retrySettings.maxDelayMs;
+			effectiveUsageLimitWaitMs <= siblingPreferenceMaxMs;
 		const longUsageLimitFallback =
 			currentModel !== undefined &&
 			resolveModelPolicy(currentModel).catalog.longUsageLimitFallback === true &&
@@ -4311,7 +4317,7 @@ export class TurnRecovery {
 			}
 		} catch {
 			if (this.#retryAbortController !== retryAbortController) {
-				return false;
+				return true;
 			}
 			// Aborted during sleep - emit end event so UI can clean up
 			return this.#endCancelledRetry();

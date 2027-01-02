@@ -2,6 +2,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { ThinkingLevel } from "@oh-my-pi/pi-agent-core";
 import type { AudioContent, ImageContent } from "@oh-my-pi/pi-ai";
+import { CredentialVaultLockedError } from "@oh-my-pi/pi-ai/auth/credential-cipher";
 import { createRoot, effect, type KeyEvent, type PasteEvent, type UiNode, untrack } from "@oh-my-pi/pi-tui";
 import type { InputEvent } from "@oh-my-pi/pi-tui/driver/index";
 import { emergencyTerminalRestore } from "@oh-my-pi/pi-tui/driver/session";
@@ -40,6 +41,7 @@ import { agentMesh } from "../../irc/mesh";
 import { invokeSkillCommandFromText, isKnownSkillCommand } from "../../modes/skill-command";
 import type { InteractiveModeContext, SubmittedUserInput } from "../../modes/types";
 import type { BtwSpanMessage } from "./btw-controller";
+import { isPersistentShellCdCommand } from "../../exec/bash-executor";
 import { PromptDroppedError } from "../../session/agent-session";
 import {
 	type AgentViewSession,
@@ -397,6 +399,8 @@ export class InputController {
 	#submissionHookOrder: Promise<void> = Promise.resolve();
 	/** Submissions (Enter or the follow-up key) the session has not admitted yet and that still dispatch locally. */
 	readonly #submissionDispatches = new Set<Promise<void>>();
+	/** How many of {@link #submissionDispatches} only wait for the `!` or `$` command they run. */
+	#shellDispatches = 0;
 
 	/** Return the last full editor snapshot delivered by its change contract. */
 	getDraftText(): string {
@@ -557,8 +561,9 @@ export class InputController {
 		this.#secretPastes++;
 		try {
 			return await operation();
-		} catch {
-			this.ctx.showWarning("The paste could not be protected and was not inserted");
+		} catch (error) {
+			const reason = error instanceof CredentialVaultLockedError ? `: ${error.message}` : "";
+			this.ctx.showWarning(`The paste could not be protected and was not inserted${reason}`);
 			return undefined;
 		} finally {
 			if (--this.#secretPastes === 0) this.#replayHeldInput();
@@ -803,10 +808,6 @@ export class InputController {
 			return true;
 		}
 		if (empty && key.kind === "press") {
-			if (key.id === "b" && this.ctx.handlesBtwBranchKey()) {
-				void this.ctx.handleBtwBranchKey();
-				return true;
-			}
 			if (key.id === "f" && this.ctx.canFollowUpBtw()) {
 				this.ctx.handleBtwFollowUpKey();
 				return true;
@@ -2031,7 +2032,14 @@ export class InputController {
 						return;
 					}
 					this.ctx.composer.addToHistory(text);
-					await this.ctx.handleBashCommand(command, isExcluded);
+					// `!cd` moves the session, so no turn may start meanwhile: it stays a plain submission.
+					const shellDispatch = isPersistentShellCdCommand(command) ? 0 : 1;
+					this.#shellDispatches += shellDispatch;
+					try {
+						await this.ctx.handleBashCommand(command, isExcluded);
+					} finally {
+						this.#shellDispatches -= shellDispatch;
+					}
 					this.ctx.isBashMode = false;
 					this.ctx.updateEditorBorderColor();
 					return;
@@ -2052,7 +2060,12 @@ export class InputController {
 						return;
 					}
 					this.ctx.composer.addToHistory(text);
-					await this.ctx.handlePythonCommand(code, isExcluded);
+					this.#shellDispatches++;
+					try {
+						await this.ctx.handlePythonCommand(code, isExcluded);
+					} finally {
+						this.#shellDispatches--;
+					}
 					this.ctx.isPythonMode = false;
 					this.ctx.updateEditorBorderColor();
 					return;
@@ -2448,26 +2461,38 @@ export class InputController {
 				}
 			}
 		}
-		// Builtins keep precedence over side file commands, matching the main
-		// dispatch; non-viewer builtins fall through to the "return first" gate.
-		if (
-			text &&
-			!this.#matchesBuiltinSlashCommand(text) &&
-			(await this.#runSideFileCommand(text, {
-				detach: () => this.#detachSideSubmission(draftText, images),
-				restore: () => restoreDetachedDraft(this.ctx.composer, richText ?? text, images, imageLinks),
-			}))
-		) {
-			return;
+		// Detach before waiting: a repeated follow-up key must not send this draft again,
+		// and whatever is typed meanwhile is the next draft.
+		this.#detachSideSubmission(draftText, images);
+		const matchesBuiltin = Boolean(text) && this.#matchesBuiltinSlashCommand(text);
+		// Startup-deferred extensions may register the command a `/` draft names. Plain
+		// messages wait too, so they cannot overtake one.
+		if (!matchesBuiltin && this.ctx.session.hasPendingDeferredExtensions) {
+			await this.ctx.session.loadDeferredExtensions();
 		}
-		if (text && (text.startsWith("/") || isCommandDraft(text, richText))) {
+		const fileInvocation = text ? parseFileSlashInvocation(text) : undefined;
+		const isKnownSlashDraft =
+			fileInvocation !== undefined &&
+			(matchesBuiltin ||
+				isKnownSkillCommand(this.ctx, text, richText) ||
+				this.#isKnownNonBuiltinSlashCommandToken(fileInvocation.name));
+		if (text && (isKnownSlashDraft || isCommandDraft(text, richText))) {
+			if (this.ctx.viewSession !== target) {
+				this.ctx.composer.addToHistory(text, richText);
+				this.#warnUnsent(id);
+				return;
+			}
+			const restore = () => restoreDetachedDraft(this.ctx.composer, richText ?? text, images, imageLinks);
+			// Builtins keep precedence over side file commands, matching the main dispatch.
+			if (!matchesBuiltin && (await this.#runSideFileCommand(text, { restore }))) return;
 			this.#showMainSessionRequired();
-			// Enter took the draft; give it back so the user can return to main and send it there.
-			restoreDetachedDraft(this.ctx.composer, richText ?? text, images, imageLinks);
+			// Give the draft back so the user can return to main and send it there.
+			restore();
 			return;
 		}
 		const resume = streamingBehavior === "steer" && !images && isContinueShortcut(this.ctx.settings, text, false);
-		this.#clearDraft(text, richText);
+		// The composer may hold a newer draft by now: only record this one.
+		if (!shouldSkipHistory(text)) this.ctx.composer.addToHistory(text, richText);
 		if (hold) {
 			const taken = await this.#offerAside(target, target.sessionManager, hold, {
 				question: richTextToLlmText(richText ?? text, { obfuscator: localObfuscator(target) }),
@@ -2482,7 +2507,16 @@ export class InputController {
 			} else {
 				await this.ctx.withLocalSubmission(
 					text,
-					() => target.prompt(text, { streamingBehavior, images, richText, throwOnDrop: true }),
+					// Drafts reaching this prompt were already classified as chat above; never
+					// let the session re-run them as local slash commands or expand them as such.
+					() =>
+						target.prompt(text, {
+							streamingBehavior,
+							images,
+							richText,
+							throwOnDrop: true,
+							expandPromptTemplates: false,
+						}),
 					{
 						imageCount: images?.length ?? 0,
 						richText,
@@ -2709,7 +2743,13 @@ export class InputController {
 	handleDequeue(): void {
 		const popped = this.#popLastQueuedMessage();
 		if (!popped) {
-			this.ctx.showStatus("No queued messages to restore");
+			const { steering, followUp } = this.ctx.viewSession.getQueuedMessages();
+			// What is still listed is already with the agent, so the dequeue cannot reach it.
+			this.ctx.showStatus(
+				steering.length + followUp.length > 0
+					? "Already sent to the agent; only interrupting the reply takes it back"
+					: "No queued messages to restore",
+			);
 			return;
 		}
 		// Drop only the popped message's local-submission signature; the messages
@@ -3272,6 +3312,16 @@ export class InputController {
 		if (this.ctx.yieldCompaction) {
 			this.restoreCompactionQueueToEditor("Run stopped: queued compaction returned to the editor");
 		}
+	}
+
+	/** Whether a submission was taken from the composer and has not reached the session, a shell or its local end yet. */
+	get hasSubmissionDispatch(): boolean {
+		return this.#submissionDispatches.size > this.#shellDispatches;
+	}
+
+	/** Whether a `!` or `$` command sent from the composer is still going. */
+	get hasShellDispatch(): boolean {
+		return this.#shellDispatches > 0;
 	}
 
 	/**

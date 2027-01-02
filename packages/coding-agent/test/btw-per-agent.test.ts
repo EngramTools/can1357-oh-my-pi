@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as path from "node:path";
 import { type } from "@oh-my-pi/omptype";
 import { Agent, type AgentTool } from "@oh-my-pi/pi-agent-core";
@@ -17,6 +17,7 @@ import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manage
 import { Shell } from "@oh-my-pi/pi-coding-agent/ui/shell/index";
 import { TempDir, untilAborted } from "@oh-my-pi/pi-utils";
 import { type RichText, flattenRichText } from "@oh-my-pi/pi-wire";
+import { finalizeSubagentLifecycle } from "@oh-my-pi/pi-coding-agent/task/executor";
 import { DEFAULT_FIGURE_CELL } from "../src/ui/transcript/figures";
 import { agentsThreadService } from "../src/thread/services/agents";
 import { identityThreadService } from "../src/thread/services/identity";
@@ -274,6 +275,39 @@ describe("/btw and asides per agent, on real sessions with mock models", () => {
 		expect(errors).toEqual([]);
 	});
 
+	it("does not park a finished subagent while it works on a message sent as its run ended", async () => {
+		const worker = rig("Worker");
+		const registry = AgentRegistry.global();
+		registry.register({
+			id: "Worker",
+			displayName: "Worker",
+			kind: "sub",
+			session: worker.session,
+			sessionFile: path.join(tempDir.path(), "worker.jsonl"),
+			status: "running",
+		});
+		cleanups.push(registry.syncSessionStatus("Worker", worker.session));
+		// The run that message opened is already under way when the task runner settles the one before it.
+		await worker.work();
+		await finalizeSubagentLifecycle({
+			id: "Worker",
+			session: worker.session,
+			aborted: false,
+			keepAlive: true,
+			isolated: false,
+			agentIdleTtlMs: 20,
+			maxIdleAgents: 0,
+			reviveSession: async () => worker.session,
+		});
+		expect(registry.get("Worker")?.status).toBe("running");
+		await Bun.sleep(80);
+		expect(registry.get("Worker")?.session).toBe(worker.session);
+		expect(worker.session.runStartedAt).toBeDefined();
+		worker.release();
+		await worker.run;
+		await waitFor(() => registry.get("Worker")?.status === "parked");
+	});
+
 	it("leaves an undecided message on its card, unsent, when the subagent is interrupted", async () => {
 		const [main, worker] = [rig("Main"), rig("Worker")];
 		await Promise.all([main.work(), worker.work()]);
@@ -293,6 +327,30 @@ describe("/btw and asides per agent, on real sessions with mock models", () => {
 		const { sessionManager, sessionId } = worker.session;
 		const store = await BtwHistoryStore.open(sessionManager.getArtifactsDir()!, sessionId);
 		expect(store.getRecords().map(record => record.status)).toEqual(["cancelled"]);
+	});
+
+	it("keeps an aside sent after a subagent took its prompt but before its run opened", async () => {
+		const [main, worker] = [rig("Main"), rig("Worker")];
+		await main.work();
+		const start = Promise.withResolvers<void>();
+		const prompt = worker.session.agent.prompt.bind(worker.session.agent) as (...args: unknown[]) => Promise<void>;
+		vi.spyOn(worker.session.agent, "prompt").mockImplementation(async (...args: unknown[]) => {
+			await start.promise;
+			return prompt(...args);
+		});
+		const working = worker.work();
+		await waitFor(() => worker.session.isStreaming);
+		expect(worker.session.runStartedAt).toBeUndefined();
+
+		const { controller, view } = host(main);
+		await view("Worker", worker.session);
+		expect(await controller.askWhileWorking(said("also check the footer"))).toBe(true);
+		start.resolve();
+		await working;
+		await waitFor(() => worker.answers.length === 1);
+		expect(worker.side.calls[0]!.options!.signal!.aborted).toBe(false);
+		worker.answers[0]!.resolve({ content: ["<inject>Check the footer.</inject>"] });
+		await waitFor(() => worker.session.getQueuedMessages().steering.length === 1);
 	});
 
 	it("ends the asides of a killed subagent, whose run closes without an end event", async () => {
