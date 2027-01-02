@@ -795,6 +795,10 @@ export class UsageService implements UsageApi {
 		if (this.#deps.store.coversUsage?.(provider, credential) ?? true) {
 			const storeIngest = this.#deps.store.ingestUsageReport?.bind(this.#deps.store);
 			if (storeIngest) {
+				// The store can serve this as a report of its own, past the tagging local probes get.
+				const credentialId =
+					options?.credentialId ?? this.#deps.affinity.get(provider, options?.sessionId)?.credentialId;
+				if (credentialId !== undefined) metadata.credentialId = credentialId;
 				const ingested = storeIngest(provider, credential, report);
 				if (ingested) this.#usageHeaderIngestAt.set(cacheKey, now);
 				return ingested;

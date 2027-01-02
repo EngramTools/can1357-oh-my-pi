@@ -6,6 +6,7 @@
 
 - RPC clients can read a subagent's `createdAt` time in Unix milliseconds from `get_subagents` and subagent lifecycle events ([#25289](https://github.com/can1357/oh-my-pi/pull/25289) by [@vlakam](https://github.com/vlakam))
 - Extensions can call `ctx.canStartTurn()` before sending a message that starts a turn, to avoid interrupting you: it is false while omp is busy in any way, and while you have an unsent draft, an open dialog, plan mode on, a running `!` command, or have just pressed Esc; `ignore` skips any of these
+- RPC clients can show how much of each subscription limit is used and when it resets, with `get_usage_reports` ([#25421](https://github.com/can1357/oh-my-pi/pull/25421) by [@pasquale95](https://github.com/pasquale95)).
 
 ### Changed
 
