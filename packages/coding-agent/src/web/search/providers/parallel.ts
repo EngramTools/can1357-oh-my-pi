@@ -2,12 +2,12 @@ import { type ApiKey, type AuthStorage, type FetchImpl, withAuth } from "@oh-my-
 import { STENCIL_SEARCH_URL_ENV, stencilCloudUrl } from "@oh-my-pi/pi-catalog/wire/stencil-cloud";
 import { CLIENT_IDENTITY, errorMessage, isRecord, logger, USER_AGENT } from "@oh-my-pi/pi-utils";
 import { STENCIL_CLIENT_HEADER, STENCIL_SESSION_HEADER } from "@oh-my-pi/pi-wire";
-import { settings } from "../../../config/settings";
 import { callMCP } from "../../../mcp/json-rpc";
 import { peekStencilAuth, StencilCredential } from "../../../stencil/credential";
 import type { SearchResponse } from "../types";
 import { SearchProviderError } from "../../../web/search/types";
 import {
+	configuredParallelBaseUrl,
 	ParallelApiError,
 	type ParallelSearchResult,
 	parallelSearchUrl,
@@ -15,7 +15,6 @@ import {
 	parseParallelJsonResponse,
 	parseParallelSearchPayload,
 } from "../../parallel";
-import { cfgParallelBaseUrl } from "../../settings";
 import { formatQuery, parseSearchQuery, scopeConstraints, type StructuredQuery } from "../query";
 import { clampNumResults, recencyAfterDate } from "../utils";
 import type { SearchParams } from "./base";
@@ -419,7 +418,7 @@ export class ParallelProvider extends SearchProvider {
 				fetch: params.fetch,
 				parsedQuery: params.parsedQuery,
 				keylessAllowed: params.keylessAllowed,
-				baseUrl: cfgParallelBaseUrl.get(settings),
+				baseUrl: params.settings && configuredParallelBaseUrl(params.settings),
 			},
 			params.authStorage,
 			params.sessionId,

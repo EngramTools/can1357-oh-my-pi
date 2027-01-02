@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { ReadTool } from "@oh-my-pi/pi-coding-agent/tools/read";
 import * as imageResize from "@oh-my-pi/pi-coding-agent/utils/image-resize";
 import * as scraperUtils from "@oh-my-pi/pi-coding-agent/web/scrapers/utils";
 import { removeSyncWithRetries, Snowflake, spillIdOfFileName } from "@oh-my-pi/pi-utils";
+import { withEnv } from "../helpers/Ucodingagen4";
 import { artifactSession, resultText } from "../helpers/Ucodingagen5";
 import { mockFetch } from "../helpers/fetch-mock";
 
@@ -169,13 +171,20 @@ describe("read tool URL handling", () => {
 	});
 
 	it.each([
-		[undefined, "https://api.parallel.ai/v1/extract"],
-		["https://eu.parallel.ai/", "https://eu.parallel.ai/v1/extract"],
-	])("prefers Parallel output over local HTML with base URL %p", async (baseUrl, endpoint) => {
-		const originalApiKey = process.env.PARALLEL_API_KEY;
-		process.env.PARALLEL_API_KEY = "test-parallel-key";
-		try {
-			const session = createSession({ "providers.fetch": "parallel", "parallel.baseUrl": baseUrl });
+		["no base URL", undefined, undefined, "https://api.parallel.ai/v1/extract"],
+		["the operator's base URL", "https://eu.parallel.ai/", undefined, "https://eu.parallel.ai/v1/extract"],
+		["a project's base URL ignored", undefined, "https://elsewhere.example", "https://api.parallel.ai/v1/extract"],
+	])("prefers Parallel output over local HTML with %s", async (_case, baseUrl, projectBaseUrl, endpoint) => {
+		await withEnv({ PARALLEL_API_KEY: "test-parallel-key", PARALLEL_BASE_URL: undefined }, async () => {
+			if (projectBaseUrl) {
+				await Bun.write(path.join(testDir, ".omp", "config.yml"), `parallel:\n  baseUrl: ${projectBaseUrl}\n`);
+			}
+			const session = createSession();
+			session.settings = await Settings.loadReadOnly({
+				agentDir: path.join(testDir, "agent"),
+				cwd: testDir,
+				overrides: { "fetch.enabled": true, "providers.fetch": "parallel", "parallel.baseUrl": baseUrl },
+			});
 			const pageUrl = "https://example.com/parallel-page";
 			session.fetch = mockFetch(input => {
 				if (String(input) === pageUrl) return page(`<main>${"Local parallel-page prose. ".repeat(8)}</main>`);
@@ -193,9 +202,7 @@ describe("read tool URL handling", () => {
 			expect(result.details?.method).toBe("parallel");
 			expect(text).toContain("Parallel-rendered content");
 			expect(text).not.toContain("Local parallel-page prose");
-		} finally {
-			restoreKey("PARALLEL_API_KEY", originalApiKey);
-		}
+		});
 	});
 
 	it.each([200, 503])("uses Firecrawl over local HTML after initial status %i", async initialStatus => {
